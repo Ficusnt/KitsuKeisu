@@ -48,7 +48,12 @@ def read_version():
 
 # Nombre final del ejecutable en la raíz, con la versión embebida.
 VERSION = read_version()
-OUT_NAME = f"KitsuKeisuu-Win-{VERSION}.exe" if IS_WIN else f"KitsuKeisuu-Tux-{VERSION}"
+if IS_WIN:
+    OUT_NAME = f"KitsuKeisuuWin-{VERSION}.exe"
+elif IS_LINUX and IS_X86:
+    OUT_NAME = f"KitsuKeisuu-Tux-i386-{VERSION}"
+else:
+    OUT_NAME = f"KitsuKeisuu-Tux-{VERSION}"
 
 
 def _write_version_module():
@@ -277,7 +282,12 @@ def _build_appimage_i386():
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(appdir, f"{OUT_NAME}.desktop")
+    # Name the desktop file to match the executable exactly
+    if IS_WIN:
+        exe_stem = OUT_NAME[:-4]  # Strip .exe extension
+    else:
+        exe_stem = OUT_NAME  # No .exe extension on Linux
+    desktop_dst = os.path.join(appdir, f"{exe_stem}.desktop")
     if os.path.isfile(desktop_src):
         shutil.copy2(desktop_src, desktop_dst)
     else:
@@ -314,7 +324,7 @@ def _build_appimage_i386():
             "#!/bin/bash\n"
             "HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
             "export APPDIR=\"$HERE\"\n"
-            f"exec \"$HERE/usr/bin/KitsuKeisuu-Tux-i386-{VERSION}\" \"$@\"\n"
+            f"exec \"$HERE/usr/bin/{OUT_NAME}\" \"$@\"\n"
         )
     os.chmod(apprun, 0o755)
 
