@@ -49,7 +49,7 @@ jobs:
       - name: Run ruff lint (Windows)
         if: runner.os == 'Windows'
         run: |
-          python -m ruff check SOURCE/ INSTALL/ .clinetemp/ tests/
+          python -m ruff check SOURCE/ INSTALL/ tests/
 
       - name: Diagnose Windows build environment
         if: runner.os == 'Windows'
@@ -68,7 +68,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk appimagetool
+          sudo apt-get install -y python3-tk
+
+      - name: Download appimagetool (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          curl -sL https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage -o appimagetool
+          chmod +x appimagetool
+          echo "$(pwd)" >> $GITHUB_PATH
 
       - name: Install Python dependencies (Linux)
         if: runner.os == 'Linux'
@@ -80,7 +87,7 @@ jobs:
       - name: Run ruff lint (Linux)
         if: runner.os == 'Linux'
         run: |
-          python -m ruff check SOURCE/ INSTALL/ .clinetemp/ tests/
+          python -m ruff check SOURCE/ INSTALL/ tests/
 
       # ---- Build the executable via SOURCE/build.py ----
       - name: Build executable

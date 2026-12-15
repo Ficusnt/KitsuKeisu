@@ -1,20 +1,20 @@
 ﻿"""
-gui.py â€” Interfaz grÃ¡fica completa para FOX.
+gui.py — Interfaz gráfica completa para FOX.
 
-Una sola ventana: MainWindow alterna entre vistas (menÃº, editor de datos y
+Una sola ventana: MainWindow alterna entre vistas (menú, editor de datos y
 opciones de tabla/porcentaje) sin abrir ventanas separadas.
 
 Flujo:
-  MenÃº â†’ DataEditor â†’ TablaOptions  â†’ PDF â†’ reset al menÃº
-                    â†’ PercentOptions â†’ PDF â†’ reset al menÃº
+  Menú → DataEditor → TablaOptions → PDF → reset al menú
+           → PercentOptions → PDF → reset al menú
 """
 
+import datetime
 import os
 import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
-from datetime import datetime
 from _save_dialog import SavePDFDialog
 from styles import *
 
@@ -116,7 +116,7 @@ def _app_version():
         v = getattr(_version, "__version__", "").strip()
         if v:
             return v
-    except Exception:
+    except ImportError:
         pass
     try:
         with open(os.path.join(_fox().BASE_PATH, "VERSION"), "r", encoding="utf-8") as f:
@@ -494,7 +494,7 @@ class DataEditor(tk.Frame):
             try:
                 val = fox.normalize_number(row["cap_var"].get())
                 total += val
-            except Exception:
+            except ValueError:
                 pass
         
         self._total_lbl.config(text=f"Total: {fox.format_money(total)}")
@@ -584,12 +584,12 @@ class DataEditor(tk.Frame):
             try:
                 fn = fox.normalize_date(fd)
                 fe.config(bg=BG_TABLE)
-            except Exception:
+            except ValueError:
                 fe.config(bg=ERROR_BG); ok_f = False; errors = True
             try:
                 cn = fox.normalize_number(cd)
                 ce.config(bg=BG_TABLE)
-            except Exception:
+            except ValueError:
                 ce.config(bg=ERROR_BG); ok_c = False; errors = True
             if ok_f and ok_c:
                 rows.append((fn, cn))
@@ -785,15 +785,14 @@ class PercentOptions(tk.Frame):
                                      "Desplazar mes debe ser un numero entero (ej. 0, 2, -1).",
                                      parent=self)
                 return
-            if abs(shift) > 120:
-                if not messagebox.askyesno(
+            if abs(shift) > 120 and not messagebox.askyesno(
                         "Desplazamiento inusual",
                         f"El desplazamiento es de {shift} meses ({abs(shift) // 12} aÃ±os aprox.).\n"
                         "Â¿Continuar de todas formas?",
                         parent=self):
                     return
 
-        today = datetime.today()
+        today = datetime.now()
         total_months = (today.year * 12 + today.month - 1) + shift
         ref_year  = total_months // 12
         ref_month = total_months %  12 + 1
@@ -1280,7 +1279,7 @@ class MainWindow(tk.Tk):
             inp = os.path.join(_fox().BASE_PATH, "input.txt")
             if os.path.exists(inp):
                 os.remove(inp)
-        except Exception:
+        except OSError:
             pass
         self._rows = None
         self._show_menu()

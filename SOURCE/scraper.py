@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 scraper.py — Actualiza las tablas de KitsuKeisuu desde agendae.com.ar.
 
@@ -105,7 +104,7 @@ def leer_configuracion():
             key, val = key.strip(), val.strip()
             if not key or not val:
                 continue
-            if re.match(r"^retencion$", key, re.I):
+            if re.match(r"^retencion$", key, re.IGNORECASE):
                 try:
                     retencion = int(val)
                 except ValueError:

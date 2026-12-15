@@ -1,25 +1,27 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+# coding: utf-8
 """
 build.py — Compila KitsuKeisuu con PyInstaller.
 
 OS-agnóstico:
-  - Windows:  FoxCapitalWin-{VERSION}.exe  (con icono ICON/fox.ico)
+  - Windows:  KitsuKeisuu-Win-{VERSION}.exe  (con icono ICON/fox.ico)
   - Linux:    KitsuKeisuu-Tux-{VERSION}.AppImage  (via PyInstaller + appimagetool)
+  - Linux i386: KitsuKeisuu-Tux-i386-{VERSION}.AppImage  (via Docker + PyInstaller)
 
 El ejecutable final queda en la raíz del proyecto; build/ y dist/ se
 borran (son intermedios). En debug/ se guarda warn-*.txt con los avisos
 de dependencias de PyInstaller.
 
 Uso:
-    python build.py
+    python build.py [--arch native|i386]
 """
+import argparse
+import datetime
 import os
 import shutil
 import subprocess
 import sys
 import time
-import argparse
 
 # build.py vive en SOURCE/; la raíz del proyecto es su carpeta padre.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -75,7 +77,6 @@ def _rmtree(folder):
             return
         except OSError as exc:
             if attempt == 3:
-                # Bloqueo persistente (antivirus, un exe abierto): avisamos y seguimos.
                 print(f"  (aviso) no se pudo limpiar {folder}: {exc}")
             else:
                 time.sleep(0.4)
@@ -83,11 +84,109 @@ def _rmtree(folder):
 
 def _which(cmd):
     """Devuelve la ruta completa de un ejecutable o None si no está."""
-    try:
-        import shutil as _sh
-        return _sh.which(cmd)
-    except Exception:
+    import shutil as _sh
+
+    return _sh.which(cmd)
+
+
+def _build_appimage(built_exe):
+    """Empaqueta el ejecutable Linux en un AppImage.
+
+    Estructura de AppDir:
+        AppDir/
+          usr/bin/KitsuKeisuu-Tux-{VERSION}   (ejecutable)
+          usr/share/applications/FoxCapital.desktop
+          usr/share/icons/hicolor/256x256/apps/fox.png
+          AppRun                               (script lanzador)
+
+    Luego ejecuta appimagetool para generar el .AppImage final.
+    """
+    print("  empaquetando AppImage...")
+
+    appdir = os.path.join(ROOT, "AppDir")
+    if os.path.isdir(appdir):
+        _rmtree(appdir)
+
+    bin_dir = os.path.join(appdir, "usr", "bin")
+    desktop_dir = os.path.join(appdir, "usr", "share", "applications")
+    icon_dir = os.path.join(appdir, "usr", "share", "icons", "hicolor", "256x256", "apps")
+    os.makedirs(bin_dir, exist_ok=True)
+    os.makedirs(desktop_dir, exist_ok=True)
+    os.makedirs(icon_dir, exist_ok=True)
+
+    # 1) Copiar el ejecutable a usr/bin/
+    dst_exe = os.path.join(bin_dir, f"KitsuKeisuu-Tux-{VERSION}")
+    shutil.copy2(built_exe, dst_exe)
+    os.chmod(dst_exe, 0o755)
+
+    # 2) Copiar el escritorio (desktop entry)
+    desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
+    desktop_dst = os.path.join(desktop_dir, "FoxCapital.desktop")
+    if os.path.isfile(desktop_src):
+        shutil.copy2(desktop_src, desktop_dst)
+    else:
+        # Crear un .desktop mínimo si no existe
+        with open(desktop_dst, "w", encoding="utf-8") as f:
+            f.write(
+                "[Desktop Entry]\n"
+                "Version=1.0\n"
+                "Type=Application\n"
+                "Name=KitsuKeisuu\n"
+                "Comment=Calculadora de capital e interés\n"
+                f"Exec=KitsuKeisuu-Tux-{VERSION}\n"
+                "Icon=fox\n"
+                "Categories=Office;Finance;\n"
+            )
+
+    # 3) Copiar el icono
+    icon_src = os.path.join(ROOT, "ICON", "fox.ico")
+    icon_dst = os.path.join(icon_dir, "fox.png")
+    if os.path.isfile(icon_src):
+        try:
+            from PIL import Image
+
+            img = Image.open(icon_src)
+            img.save(icon_dst, "PNG")
+        except ImportError:
+            shutil.copy2(icon_src, icon_dst)
+        except Exception as exc:
+            print(f"  (aviso) no se pudo copiar el icono: {exc}")
+            shutil.copy2(icon_src, icon_dst)
+
+    # 4) Crear AppRun (lanzador)
+    apprun = os.path.join(appdir, "AppRun")
+    with open(apprun, "w", encoding="utf-8") as f:
+        f.write(
+            "#!/bin/bash\n"
+            "HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
+            "export APPDIR=\"$HERE\"\n"
+            f"exec \"$HERE/usr/bin/KitsuKeisuu-Tux-{VERSION}\" \"$@\"\n"
+        )
+    os.chmod(apprun, 0o755)
+
+    # 5) Ejecutar appimagetool
+    appimagetool = _which("appimagetool")
+    if not appimagetool:
+        print("  (aviso) appimagetool no encontrado; salteando AppImage.")
+        print("    Instalalo con: sudo apt install appimagetool")
         return None
+
+    appimage_name = f"KitsuKeisuu-Tux-{VERSION}.AppImage"
+    appimage_path = os.path.join(ROOT, appimage_name)
+    if os.path.isfile(appimage_path):
+        os.remove(appimage_path)
+
+    cmd = [appimagetool, appdir, appimage_path]
+    print("  corriendo appimagetool...")
+    ret = subprocess.run(cmd, cwd=ROOT, check=False)
+    if ret.returncode != 0:
+        print("ERROR: falló appimagetool.")
+        sys.exit(ret.returncode)
+
+    # Limpiar AppDir intermedio
+    _rmtree(appdir)
+
+    return appimage_path
 
 
 def _build_appimage_i386():
@@ -97,9 +196,7 @@ def _build_appimage_i386():
     Docker container. The resulting 32-bit executable is then packaged
     as an AppImage using the host's appimagetool.
     """
-    import shutil as _sh
-
-    docker = _sh.which("docker")
+    docker = _which("docker")
     if not docker:
         print("  (aviso) docker no encontrado; no se puede construir i386")
         return None
@@ -123,8 +220,7 @@ def _build_appimage_i386():
 
     print("  construyendo imagen Docker i386...")
     ret = subprocess.run(
-        [docker, "buildx", "build", "--platform", "linux/i386",
-         "-t", image_name, "-f", dockerfile, ROOT],
+        [docker, "buildx", "build", "--platform", "linux/i386", "-t", image_name, "-f", dockerfile, ROOT],
         cwd=ROOT,
     )
     if ret.returncode != 0:
@@ -146,9 +242,7 @@ def _build_appimage_i386():
 
     try:
         ret = subprocess.run(
-            [docker, "cp",
-             f"{container_id}:/app/dist/{SPEC_EXE_NAME}",
-             ROOT],
+            [docker, "cp", f"{container_id}:/app/dist/{SPEC_EXE_NAME}", ROOT],
             cwd=ROOT,
         )
         if ret.returncode != 0:
@@ -164,8 +258,7 @@ def _build_appimage_i386():
             print(f"ERROR: no se encontró {SPEC_EXE_NAME} en el contenedor.")
             sys.exit(1)
     finally:
-        subprocess.run([docker, "rm", container_id], cwd=ROOT,
-                       capture_output=True)
+        subprocess.run([docker, "rm", container_id], cwd=ROOT, capture_output=True)
 
     # Package as AppImage using host's appimagetool
     print("  empaquetando AppImage i386...")
@@ -196,8 +289,8 @@ def _build_appimage_i386():
                 "Type=Application\n"
                 "Name=KitsuKeisuu\n"
                 "Comment=Calculadora de capital e interés\n"
-                "Exec=KitsuKeisuu-Tux-i386-{VERSION}\n".format(VERSION=VERSION)
-                + "Icon=fox\n"
+                f"Exec=KitsuKeisuu-Tux-i386-{VERSION}\n"
+                "Icon=fox\n"
                 "Categories=Office;Finance;\n"
             )
 
@@ -206,20 +299,23 @@ def _build_appimage_i386():
     if os.path.isfile(icon_src):
         try:
             from PIL import Image
+
             img = Image.open(icon_src)
             img.save(icon_dst, "PNG")
         except ImportError:
             shutil.copy2(icon_src, icon_dst)
-        except Exception:
+        except Exception as exc:
+            print(f"  (aviso) no se pudo copiar el icono: {exc}")
             shutil.copy2(icon_src, icon_dst)
 
     apprun = os.path.join(appdir, "AppRun")
     with open(apprun, "w", encoding="utf-8") as f:
-        f.write("#!/bin/bash\n"
-                "HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
-                "export APPDIR=\"$HERE\"\n"
-                "exec \"$HERE/usr/bin/KitsuKeisuu-Tux-i386-{VERSION}\" \"$@\"\n"
-                .format(VERSION=VERSION))
+        f.write(
+            "#!/bin/bash\n"
+            "HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
+            "export APPDIR=\"$HERE\"\n"
+            f"exec \"$HERE/usr/bin/KitsuKeisuu-Tux-i386-{VERSION}\" \"$@\"\n"
+        )
     os.chmod(apprun, 0o755)
 
     cmd = [appimagetool, appdir, appimage_path]
@@ -234,11 +330,12 @@ def _build_appimage_i386():
 
 
 def main():
-    import argparse
     parser = argparse.ArgumentParser(
         description="Compila FoxCapital con PyInstaller.")
     parser.add_argument("--arch", choices=["native", "i386"], default="native",
                         help="Arquitectura de destino (default: native)")
+    args = parser.parse_args()
+
     print("=" * 60)
     print(f"  KitsuKeisuu build ({'Windows' if IS_WIN else 'Linux'})")
     print("=" * 60)
@@ -268,7 +365,7 @@ def main():
 
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", SPEC]
     print("  compilando con PyInstaller...")
-    ret = subprocess.run(cmd, cwd=ROOT)
+    ret = subprocess.run(cmd, cwd=ROOT, check=False)
     if ret.returncode != 0:
         # Dejamos build/ y dist/ para poder depurar (warn-*.txt, xref).
         print("ERROR: falló la compilación. Se conservó build/ para depurar.")
@@ -323,10 +420,10 @@ def main():
     print("  Build OK!")
     print(f"  Ejecutable: {root_exe}")
     if not IS_WIN:
-        appimage_path = os.path.join(ROOT, f"KitsuKeisuu-Tux-{VERSION}.AppImage")
-        if os.path.isfile(appimage_path):
-            print(f"  AppImage:    {appimage_path}")
-        appimage_i386_path = os.path.join(ROOT, f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage")
+        appimage_path_64 = os.path.join(ROOT, f"KitsuKeisuu-Tux-{VERSION}.AppImage")
+        if os.path.isfile(appimage_path_64):
+            print(f"  AppImage:    {appimage_path_64}")
+        appimage_path_i386 = os.path.join(ROOT, f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage")
         if os.path.isfile(appimage_i386_path):
             print(f"  AppImage i386: {appimage_i386_path}")
     print("-" * 60)

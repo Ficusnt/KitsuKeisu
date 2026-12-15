@@ -1,7 +1,7 @@
 """Tests for fox.py core functions."""
 
-import sys
 import os
+import sys
 
 # Add SOURCE to path so we can import fox
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "SOURCE"))

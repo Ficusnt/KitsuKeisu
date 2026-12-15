@@ -218,8 +218,7 @@ def write_input_file(rows):
     """Write (date, capital) pairs to input.txt for crash recovery."""
     INPUT_FILE = os.path.join(BASE_PATH, "input.txt")
     with open(INPUT_FILE, "w", encoding="utf-8") as f:
-        for date, value in rows:
-            f.write(f"{date} {value:g}\n")
+        f.writelines(f"{date} {value:g}\n" for date, value in rows)
 
 
 # ================
