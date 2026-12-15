@@ -131,7 +131,7 @@ def _build_appimage(built_exe):
                 "Type=Application\n"
                 "Name=KitsuKeisuu\n"
                 "Comment=Calculadora de capital e interés\n"
-                f"Exec=KitsuKeisuu-Tux-{VERSION}\n"
+                f"Exec=KitsuKeisuu-Tux-i386-{VERSION}\n"
                 "Icon=fox\n"
                 "Categories=Office;Finance;\n"
             )
@@ -277,7 +277,7 @@ def _build_appimage_i386():
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(appdir, f"KitsuKeisuu-Tux-{VERSION}.desktop")
+    desktop_dst = os.path.join(appdir, f"KitsuKeisuu-Tux-i386-{VERSION}.desktop")
     if os.path.isfile(desktop_src):
         shutil.copy2(desktop_src, desktop_dst)
     else:
@@ -289,7 +289,7 @@ def _build_appimage_i386():
                 "Type=Application\n"
                 "Name=KitsuKeisuu\n"
                 "Comment=Calculadora de capital e interés\n"
-                f"Exec=KitsuKeisuu-Tux-{VERSION}\n"
+                f"Exec=KitsuKeisuu-Tux-i386-{VERSION}\n"
                 "Icon=fox\n"
                 "Categories=Office;Finance;\n"
             )
