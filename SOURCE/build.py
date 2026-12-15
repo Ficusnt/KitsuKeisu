@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-build.py — Compila KitsuKeisuu con PyInstaller.
+build.py — Compila FoxCapital con PyInstaller.
 
 OS-agnóstico:
-  - Windows:  KitsuKeisuu-Win-{VERSION}.exe  (con icono ICON/fox.ico)
+  - Windows:  FoxCapitalWin-{VERSION}.exe  (con icono ICON/fox.ico)
   - Linux:    KitsuKeisuu-Tux-{VERSION}.AppImage  (via PyInstaller + appimagetool)
   - Linux i386: KitsuKeisuu-Tux-i386-{VERSION}.AppImage  (via Docker + PyInstaller)
 
@@ -98,7 +98,7 @@ def _build_appimage(built_exe):
     Estructura de AppDir:
         AppDir/
           usr/bin/KitsuKeisuu-Tux-{VERSION}   (ejecutable)
-          usr/share/applications/FoxCapital.desktop
+          usr/share/applications/KitsuKeisuu-Tux-{VERSION}.desktop
           usr/share/icons/hicolor/256x256/apps/fox.png
           AppRun                               (script lanzador)
 
@@ -117,14 +117,12 @@ def _build_appimage(built_exe):
     os.makedirs(desktop_dir, exist_ok=True)
     os.makedirs(icon_dir, exist_ok=True)
 
-    # 1) Copiar el ejecutable a usr/bin/
-    dst_exe = os.path.join(bin_dir, f"KitsuKeisuu-Tux-{VERSION}")
+    dst_exe = os.path.join(bin_dir, OUT_NAME)
     shutil.copy2(built_exe, dst_exe)
     os.chmod(dst_exe, 0o755)
 
-    # 2) Copiar el escritorio (desktop entry)
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(desktop_dir, "FoxCapital.desktop")
+    desktop_dst = os.path.join(desktop_dir, f"{OUT_NAME}.desktop")
     if os.path.isfile(desktop_src):
         shutil.copy2(desktop_src, desktop_dst)
     else:
@@ -136,12 +134,11 @@ def _build_appimage(built_exe):
                 "Type=Application\n"
                 "Name=KitsuKeisuu\n"
                 "Comment=Calculadora de capital e interés\n"
-                f"Exec=KitsuKeisuu-Tux-i386-{VERSION}\n"
+                f"Exec={OUT_NAME}\n"
                 "Icon=fox\n"
                 "Categories=Office;Finance;\n"
             )
 
-    # 3) Copiar el icono
     icon_src = os.path.join(ROOT, "ICON", "fox.ico")
     icon_dst = os.path.join(icon_dir, "fox.png")
     if os.path.isfile(icon_src):
@@ -156,26 +153,22 @@ def _build_appimage(built_exe):
             print(f"  (aviso) no se pudo copiar el icono: {exc}")
             shutil.copy2(icon_src, icon_dst)
 
-    # 4) Crear AppRun (lanzador)
     apprun = os.path.join(appdir, "AppRun")
     with open(apprun, "w", encoding="utf-8") as f:
         f.write(
             "#!/bin/bash\n"
             "HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
             "export APPDIR=\"$HERE\"\n"
-            f"exec \"$HERE/usr/bin/KitsuKeisuu-Tux-{VERSION}\" \"$@\"\n"
+            f"exec \"$HERE/usr/bin/{OUT_NAME}\" \"$@\"\n"
         )
     os.chmod(apprun, 0o755)
 
-    # 5) Ejecutar appimagetool
     appimagetool = _which("appimagetool")
     if not appimagetool:
-        print("  (aviso) appimagetool no encontrado; salteando AppImage.")
-        print("    Instalalo con: sudo apt install appimagetool")
+        print("  (aviso) appimagetool no encontrado; no se puede crear AppImage")
         return None
 
-    appimage_name = f"KitsuKeisuu-Tux-{VERSION}.AppImage"
-    appimage_path = os.path.join(ROOT, appimage_name)
+    appimage_path = os.path.join(ROOT, f"{OUT_NAME}.AppImage")
     if os.path.isfile(appimage_path):
         os.remove(appimage_path)
 
@@ -186,9 +179,7 @@ def _build_appimage(built_exe):
         print("ERROR: falló appimagetool.")
         sys.exit(ret.returncode)
 
-    # Limpiar AppDir intermedio
     _rmtree(appdir)
-
     return appimage_path
 
 
@@ -199,6 +190,7 @@ def _build_appimage_i386():
     Docker container. The resulting 32-bit executable is then packaged
     as an AppImage using the host's appimagetool.
     """
+
     docker = _which("docker")
     if not docker:
         print("  (aviso) docker no encontrado; no se puede construir i386")
@@ -211,10 +203,10 @@ def _build_appimage_i386():
 
     dockerfile = os.path.join(ROOT, "INSTALL", "Dockerfile.i386")
     if not os.path.isfile(dockerfile):
-        print("  (aviso) Dockerfile.i386 no encontrado; salteando i386")
+        print("  (aviso) Dockerfile.i386 no encontrado; saltando i386")
         return None
 
-    image_name = "kitsuikisuu-i386"
+    image_name = "kitsukeisuu-i386"
     appimage_name = f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage"
     appimage_path = os.path.join(ROOT, appimage_name)
 
@@ -282,12 +274,7 @@ def _build_appimage_i386():
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    # Name the desktop file to match the executable exactly
-    if IS_WIN:
-        exe_stem = OUT_NAME[:-4]  # Strip .exe extension
-    else:
-        exe_stem = OUT_NAME  # No .exe extension on Linux
-    desktop_dst = os.path.join(appdir, f"{exe_stem}.desktop")
+    desktop_dst = os.path.join(desktop_dir, f"KitsuKeisuu-Tux-i386-{VERSION}.desktop")
     if os.path.isfile(desktop_src):
         shutil.copy2(desktop_src, desktop_dst)
     else:
@@ -324,7 +311,7 @@ def _build_appimage_i386():
             "#!/bin/bash\n"
             "HERE=\"$(dirname \"$(readlink -f \"$0\")\")\"\n"
             "export APPDIR=\"$HERE\"\n"
-            f"exec \"$HERE/usr/bin/{OUT_NAME}\" \"$@\"\n"
+            f"exec \"$HERE/usr/bin/KitsuKeisuu-Tux-i386-{VERSION}\" \"$@\"\n"
         )
     os.chmod(apprun, 0o755)
 
@@ -341,7 +328,7 @@ def _build_appimage_i386():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Compila FoxCapital con PyInstaller.")
+        description="Compila KitsuKeisuu con PyInstaller.")
     parser.add_argument("--arch", choices=["native", "i386"], default="native",
                         help="Arquitectura de destino (default: native)")
     args = parser.parse_args()
@@ -373,7 +360,7 @@ def main():
         except OSError as exc:
             print(f"  (aviso) no se pudo remover {OUT_NAME}: {exc}")
 
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", SPEC]
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", OUT_NAME, SPEC]
     print("  compilando con PyInstaller...")
     ret = subprocess.run(cmd, cwd=ROOT, check=False)
     if ret.returncode != 0:
