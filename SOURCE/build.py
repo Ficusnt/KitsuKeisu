@@ -277,10 +277,11 @@ def _build_appimage_i386():
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(desktop_dir, "FoxCapital.desktop")
+    desktop_dst = os.path.join(desktop_dir, f"KitsuKeisuu-{VERSION}.desktop")
     if os.path.isfile(desktop_src):
         shutil.copy2(desktop_src, desktop_dst)
     else:
+        # Create a minimal .desktop file if none exists
         with open(desktop_dst, "w", encoding="utf-8") as f:
             f.write(
                 "[Desktop Entry]\n"
@@ -288,7 +289,7 @@ def _build_appimage_i386():
                 "Type=Application\n"
                 "Name=KitsuKeisuu\n"
                 "Comment=Calculadora de capital e interés\n"
-                f"Exec=KitsuKeisuu-Tux-i386-{VERSION}\n"
+                f"Exec=KitsuKeisuu-Tux-{VERSION}\n"
                 "Icon=fox\n"
                 "Categories=Office;Finance;\n"
             )
