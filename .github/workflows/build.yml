@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
-            python SOURCE/build.py
+            python SOURCE/build.py --arch native
           else
             python SOURCE/build.py --arch native
             python SOURCE/build.py --arch i386
