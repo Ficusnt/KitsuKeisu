@@ -277,7 +277,7 @@ def _build_appimage_i386():
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(appdir, f"KitsuKeisuu-Tux-i386-{VERSION}.desktop")
+    desktop_dst = os.path.join(appdir, f"{OUT_NAME}.desktop")
     if os.path.isfile(desktop_src):
         shutil.copy2(desktop_src, desktop_dst)
     else:
