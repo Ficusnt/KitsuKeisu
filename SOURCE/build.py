@@ -373,7 +373,7 @@ def main():
         except OSError as exc:
             print(f"  (aviso) no se pudo remover {OUT_NAME}: {exc}")
 
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", SPEC]
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", OUT_NAME, SPEC]
     print("  compilando con PyInstaller...")
     ret = subprocess.run(cmd, cwd=ROOT, check=False)
     if ret.returncode != 0:
