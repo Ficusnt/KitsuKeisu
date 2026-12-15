@@ -1,4 +1,3 @@
-import pathlib
 import os
 import tkinter as tk
 

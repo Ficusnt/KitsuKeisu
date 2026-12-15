@@ -32,7 +32,7 @@ if getattr(sys, "frozen", False):
             for _d in _dll_dirs:
                 try:
                     os.add_dll_directory(_d)
-                except Exception:
+                except OSError:
                     pass
         # Fallback for older Windows / non-Windows
         os.environ["PATH"] = (

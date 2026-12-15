@@ -1,22 +1,23 @@
 import configparser
 import csv
 import os
-import pdfplumber
 import re
 import sys
 from datetime import datetime
+
+import pdfplumber
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer,
-    Table, TableStyle,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
 )
-
-
-
 
 # =============
 # MAPA DE MESES
@@ -96,6 +97,10 @@ def normalize_date(date_raw):
     if len(mm) == 1:
         mm = "0" + mm
 
+    # Validate month range
+    if mm.isdigit() and not (1 <= int(mm) <= 12):
+        raise ValueError("Mes invalido")
+
     return f"{mm}/{yy}"
 
 
@@ -103,16 +108,38 @@ def normalize_date(date_raw):
 # NORMALIZADOR DE NUMEROS
 # =======================
 def normalize_number(num_raw):
-    num_raw = num_raw.strip().replace('"', "")
-
-    # If it has both , and . → assume . = thousands
-    if "," in num_raw and "." in num_raw:
-        num_raw = num_raw.replace(".", "").replace(",", ".")
+    """Normalize a number string to float, handling Argentine format.
+    
+    Spanish format: '.' is thousands separator, ',' is decimal separator.
+    Examples:
+        "1.000" -> 1000.0
+        "1.234,56" -> 1234.56
+        "1,5" -> 1.5
+        "3.14" -> 3.14
+    """
+    if num_raw is None:
+        raise ValueError("celda vacía")
+    if isinstance(num_raw, (int, float)):
+        return float(num_raw)
+    s = str(num_raw).strip().replace('"', "").replace("$", "")
+    if not s:
+        raise ValueError("celda vacía")
+    if "," in s and "." in s:
+        # Both separators: . = thousands, , = decimal
+        s = s.replace(".", "").replace(",", ".")
+    elif "." in s:
+        # Only . present: could be thousands separator (Spanish style)
+        # or decimal point. If last group has exactly 3 digits, it's thousands.
+        parts = s.split(".")
+        if len(parts[-1]) == 3:
+            s = s.replace(".", "")
+        # Otherwise keep as-is (decimal point)
     else:
-        num_raw = num_raw.replace(",", ".")
-
-    return float(num_raw)
-
+        s = s.replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        raise ValueError(f"valor numerico invalido: {num_raw!r}")
 
 # ======================
 # NORMALIZADOR DE SALIDA

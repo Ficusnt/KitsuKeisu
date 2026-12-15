@@ -1,4 +1,4 @@
-# Dependencias de KitsuKeisuu (build y scraper)
+# Dependencies de FoxCapital (build y scraper)
 requests
 beautifulsoup4
 pdfplumber
@@ -6,3 +6,6 @@ reportlab
 pyinstaller
 openpyxl
 odfpy
+
+# Dependencias de desarrollo (tests)
+pytest

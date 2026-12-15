@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# coding: utf-8
 """
 build.py — Compila KitsuKeisuu con PyInstaller.
 
@@ -16,7 +15,6 @@ Uso:
     python build.py [--arch native|i386]
 """
 import argparse
-import datetime
 import os
 import shutil
 import subprocess
@@ -149,7 +147,7 @@ def _build_appimage(built_exe):
             img.save(icon_dst, "PNG")
         except ImportError:
             shutil.copy2(icon_src, icon_dst)
-        except Exception as exc:
+        except OSError as exc:
             print(f"  (aviso) no se pudo copiar el icono: {exc}")
             shutil.copy2(icon_src, icon_dst)
 
@@ -222,6 +220,7 @@ def _build_appimage_i386():
     ret = subprocess.run(
         [docker, "buildx", "build", "--platform", "linux/i386", "-t", image_name, "-f", dockerfile, ROOT],
         cwd=ROOT,
+        check=False,
     )
     if ret.returncode != 0:
         print("ERROR: falló la build de Docker i386.")
@@ -234,6 +233,7 @@ def _build_appimage_i386():
         cwd=ROOT,
         capture_output=True,
         text=True,
+        check=False,
     )
     if ret.returncode != 0:
         print("ERROR: falló docker create.")
@@ -244,12 +244,11 @@ def _build_appimage_i386():
         ret = subprocess.run(
             [docker, "cp", f"{container_id}:/app/dist/{SPEC_EXE_NAME}", ROOT],
             cwd=ROOT,
+            check=False,
         )
         if ret.returncode != 0:
             print("ERROR: falló docker cp del ejecutable.")
             sys.exit(ret.returncode)
-
-        # Rename to versioned name
         built_exe = os.path.join(ROOT, SPEC_EXE_NAME)
         built_exe_i386 = os.path.join(ROOT, f"KitsuKeisuu-Tux-i386-{VERSION}")
         if os.path.isfile(built_exe):
@@ -258,7 +257,7 @@ def _build_appimage_i386():
             print(f"ERROR: no se encontró {SPEC_EXE_NAME} en el contenedor.")
             sys.exit(1)
     finally:
-        subprocess.run([docker, "rm", container_id], cwd=ROOT, capture_output=True)
+        subprocess.run([docker, "rm", container_id], cwd=ROOT, capture_output=True, check=False)
 
     # Package as AppImage using host's appimagetool
     print("  empaquetando AppImage i386...")
@@ -304,7 +303,7 @@ def _build_appimage_i386():
             img.save(icon_dst, "PNG")
         except ImportError:
             shutil.copy2(icon_src, icon_dst)
-        except Exception as exc:
+        except OSError as exc:
             print(f"  (aviso) no se pudo copiar el icono: {exc}")
             shutil.copy2(icon_src, icon_dst)
 
@@ -320,7 +319,7 @@ def _build_appimage_i386():
 
     cmd = [appimagetool, appdir, appimage_path]
     print("  corriendo appimagetool (i386)...")
-    ret = subprocess.run(cmd, cwd=ROOT)
+    ret = subprocess.run(cmd, cwd=ROOT, check=False)
     if ret.returncode != 0:
         print("ERROR: falló appimagetool (i386).")
         sys.exit(ret.returncode)
@@ -424,8 +423,8 @@ def main():
         if os.path.isfile(appimage_path_64):
             print(f"  AppImage:    {appimage_path_64}")
         appimage_path_i386 = os.path.join(ROOT, f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage")
-        if os.path.isfile(appimage_i386_path):
-            print(f"  AppImage i386: {appimage_i386_path}")
+        if os.path.isfile(appimage_path_i386):
+            print(f"  AppImage i386: {appimage_path_i386}")
     print("-" * 60)
 
 

@@ -14,9 +14,11 @@ import os
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
+
 from _save_dialog import SavePDFDialog
 from styles import *
+
 
 def _draw_workflow_ribbon(parent, step):
     """Draws the visual progress indicator: Datos -> Opciones -> PDF"""
@@ -71,7 +73,7 @@ def _open_pdf(path):
             subprocess.Popen(["open", path])
         else:
             subprocess.Popen(["xdg-open", path])
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         pass
 
 
@@ -272,7 +274,7 @@ class DataEditor(tk.Frame):
                     date = fox.normalize_date(fd)
                     value = fox.normalize_number(cd)
                     rows.append((date, value))
-                except Exception:
+                except ValueError:
                     pass
         fox.write_input_file(rows)
 
@@ -514,7 +516,7 @@ class DataEditor(tk.Frame):
         for i, row in enumerate(self._entries):
             if row["cap_entry"] is event.widget:
                 self._add_row(insert_after=i)
-                self.after(80, lambda: self._entries[i + 1]["fecha_entry"].focus_set())
+                self.after(80, lambda i=i: self._entries[i + 1]["fecha_entry"].focus_set())
                 return "break"
 
     # ------------------------------------------------------------------
@@ -548,7 +550,7 @@ class DataEditor(tk.Frame):
             return
         try:
             rows = fox.load_input_from_pdf(pdf_path)
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             messagebox.showerror("Error", f"No se pudo leer el PDF:\n{exc}", parent=self)
             return
         if not rows:
@@ -823,7 +825,7 @@ class PercentOptions(tk.Frame):
                 messagebox.showinfo("Listo", f"PDF generado:\n\n{path}", parent=self)
                 _open_pdf(path)
                 self._on_done_cb()
-            except Exception as exc:
+            except (OSError, tk.TclError) as exc:
                 messagebox.showerror("Error al generar PDF", str(exc), parent=self)
 
         for widget in self.winfo_children():
@@ -893,7 +895,7 @@ class ScraperConfig(tk.Frame):
                 rows.append({"name": name, "url": url})
         try:
             scraper.guardar_configuracion(retencion, rows)
-        except Exception:
+        except OSError:
             pass  # best effort; config will be retried on next change
 
     def _on_entry_change(self):
@@ -1098,7 +1100,7 @@ class ScraperConfig(tk.Frame):
             self._ret_var.set("6")
             self._entries = []
             return
-        except Exception as e:
+        except OSError as e:
             messagebox.showerror("Error", f"No se pudo leer config.txt:\n{e}", parent=self)
             return
         self._ret_var.set(str(retencion))
@@ -1130,7 +1132,7 @@ class ScraperConfig(tk.Frame):
             try:
                 scraper.run_scrape()
                 win.after(0, lambda: _done(True, None))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 win.after(0, lambda e=exc: _done(False, e))
 
         def _done(ok, exc):
