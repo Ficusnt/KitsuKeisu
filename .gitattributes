@@ -1,0 +1,26 @@
+# Auto-detect line endings for text files
+* text=auto
+
+# Explicitly declare text files
+*.py text
+*.pyi text
+*.md text
+*.yml text
+*.yaml text
+*.txt text
+*.cfg text
+*.spec text
+*.html text
+*.css text
+*.js text
+
+# Binary files
+*.exe binary
+*.dll binary
+*.so binary
+*.pyd binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
