@@ -66,7 +66,7 @@ if ! "$PY" -c "import tkinter" &> /dev/null; then
                 ;;
         esac
     fi
-    
+
     echo "ERROR: falta tkinter (GUI no funcionara)."
     if [ -n "$CMD" ]; then
         echo "  Distro detectada: $PRETTY_NAME"
@@ -115,12 +115,18 @@ else
     "$Vpy" -m pip install -r "$REQ"
 fi
 
-# 4) Compilacion (build.py detecta el SO y deja KitsuKeisuu en la raiz)
+# 4) Compilacion (build.py detecta el SO y deja el ejecutable en la raiz)
 echo ""
 echo "  compilando con build.py..."
 "$Vpy" "$ROOT/SOURCE/build.py"
 
 echo ""
-echo "  Listo! Ejecutable en KitsuKeisuu"
+echo "  Listo!"
+if [ "$(uname -s)" = "Linux" ]; then
+    echo "  AppImage: KitsuKeisuu-Tux-*.AppImage"
+    echo "  (si falta appimagetool, instalalo con: sudo apt install appimagetool)"
+else
+    echo "  Ejecutable: KitsuKeisuuWin-*.exe"
+fi
 echo "  (avisos de PyInstaller en debug/warn-KitsuKeisuu.txt)"
 echo "==============================================="

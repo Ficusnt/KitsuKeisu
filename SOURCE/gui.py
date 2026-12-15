@@ -699,6 +699,7 @@ class TablaOptions(tk.Frame):
             filename = f"{admin} {edif} {unid}".strip().replace("  ", " ")
             if not filename:
                 filename = "Reporte"
+            filename = f"{filename} (tabla)"
 
             res_file = _fox().from_tabla(
                 self._rows,
@@ -809,6 +810,7 @@ class PercentOptions(tk.Frame):
             filename = f"{admin} {edif} {unid}".strip().replace("  ", " ")
             if not filename:
                 filename = "Reporte"
+            filename = f"{filename} (porcentaje)"
 
             try:
                 path = _fox().from_percent(

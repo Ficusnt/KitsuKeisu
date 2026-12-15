@@ -24,6 +24,9 @@ TABLAS/*
 __pycache__/
 *.pyc
 
+# Helper scripts temporarios
+.clinetemp/
+
 #Codegraph
 codegraph/
 

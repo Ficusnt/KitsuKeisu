@@ -1,0 +1,29 @@
+# -*- mode: dockerfile -*-
+# Builds a 32-bit (i386) PyInstaller environment for cross-compiling
+# FoxCapital on 64-bit hosts.
+#
+# Usage:
+#   docker buildx build --platform linux/i386 -t kitsukeisuu-i386 -f INSTALL/Dockerfile.i386 .
+FROM i386/ubuntu:22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y \
+    python3.11 \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip3 install --no-cache-dir \
+    pyinstaller \
+    requests \
+    beautifulsoup4 \
+    pdfplumber \
+    reportlab
+
+WORKDIR /app
+
+# Copy the project source (mounted at build time via context)
+COPY . .
+
+# Default command: build with PyInstaller
+ENTRYPOINT ["python3.11", "-m", "PyInstaller", "--noconfirm", "--clean", "INSTALL/KitsuKeisuu.spec"]
