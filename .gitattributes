@@ -18,7 +18,9 @@
 *.py text eol=lf
 
 # Build scripts - must be executable
-SOURCE/build.py text eol=lf exec
+SOURCE/build_win.py text eol=lf exec
+SOURCE/build_linux.py text eol=lf exec
+SOURCE/build_common.py text eol=lf
 SOURCE/scraper.py text eol=exec
 
 # Binary files

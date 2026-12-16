@@ -7,7 +7,7 @@ echo =============================================
 echo   KitsuKeisuu - build (Windows)
 echo =============================================
 
-python SOURCE\build.py
+python SOURCE\build_win.py
 if errorlevel 1 (
     echo.
     echo Build fallo. Revisa los errores de arriba.

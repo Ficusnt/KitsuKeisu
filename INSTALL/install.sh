@@ -115,10 +115,10 @@ else
     "$Vpy" -m pip install -r "$REQ"
 fi
 
-# 4) Compilacion (build.py detecta el SO y deja el ejecutable en la raiz)
+# 4) Compilacion (build_linux.py deja el ejecutable en la raiz)
 echo ""
-echo "  compilando con build.py..."
-"$Vpy" "$ROOT/SOURCE/build.py"
+echo "  compilando con build_linux.py..."
+"$Vpy" "$ROOT/SOURCE/build_linux.py"
 
 echo ""
 echo "  Listo!"

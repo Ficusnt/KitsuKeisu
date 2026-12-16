@@ -10,14 +10,24 @@ permissions:
 
 jobs:
   # ------------------------------------------------------------------
-  # Build the executable on Windows and Linux, upload as artifacts.
+  # Build the executable in parallel:
+  #   Windows native, Linux native, Linux i386.
   # ------------------------------------------------------------------
   build:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            arch: native
+            script: SOURCE/build_win.py
+          - os: ubuntu-latest
+            arch: native
+            script: SOURCE/build_linux.py --arch native
+          - os: ubuntu-latest
+            arch: i386
+            script: SOURCE/build_linux.py --arch i386
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,42 +40,15 @@ jobs:
           echo "version=$VER" >> $GITHUB_OUTPUT
           echo "Building version: $VER"
 
-      # ---- Set up Python (both platforms) ----
+      # ---- Set up Python (all platforms) ----
       # Pin to 3.11: broader GLIBC compatibility than 3.12/3.14, avoiding the
       # "libpython requires GLIBC 2.38" failure on older Linux runners.
-      - name: Set up Python (Windows)
-        if: runner.os == 'Windows'
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Python dependencies (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          python -m pip install ruff
-
-      - name: Run ruff lint (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          python -m ruff check SOURCE/ INSTALL/ tests/
-
-      - name: Diagnose Windows build environment
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          python --version
-          python -m pip show pyinstaller cryptography pdfplumber
-          python -c "import cryptography; print('Cryptography:', cryptography.__version__); from cryptography.hazmat.primitives.ciphers import Cipher; print('Cryptography import OK')"
-      - name: Set up Python (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install Python dependencies (Linux)
-        if: runner.os == 'Linux'
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
@@ -84,31 +67,31 @@ jobs:
           chmod +x appimagetool
           echo "$(pwd)" >> $GITHUB_PATH
 
-      - name: Run ruff lint (Linux)
-        if: runner.os == 'Linux'
+      - name: Diagnose Windows build environment
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          python -m ruff check SOURCE/ INSTALL/ tests/
+          python --version
+          python -m pip show pyinstaller cryptography pdfplumber
+          python -c "import cryptography; print('Cryptography:', cryptography.__version__); from cryptography.hazmat.primitives.ciphers import Cipher; print('Cryptography import OK')"
+
+      - name: Run ruff lint
+        run: python -m ruff check SOURCE/ INSTALL/ tests/
 
       - name: Run tests
-        run: |
-          python -m pytest tests/ -v
+        if: matrix.os == 'ubuntu-latest' && matrix.arch == 'native'
+        run: python -m pytest tests/ -v
 
-      # ---- Build the executable via SOURCE/build.py ----
+      # ---- Build the executable via the platform script ----
       - name: Build executable
         shell: bash
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            python SOURCE/build.py --arch native
-          else
-            python SOURCE/build.py --arch native
-            python SOURCE/build.py --arch i386
-          fi
+        run: python ${{ matrix.script }}
 
       # ---- Upload the versioned executable as a workflow artifact ----
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KitsuKeisuu-${{ matrix.os }}-${{ steps.version.outputs.version }}
+          name: KitsuKeisuu-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.version.outputs.version }}
           path: |
             KitsuKeisuu-Win-*.exe
             KitsuKeisuu-Tux-*.AppImage
@@ -119,7 +102,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: KitsuKeisuu-debug-${{ matrix.os }}-${{ steps.version.outputs.version }}
+          name: KitsuKeisuu-debug-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.version.outputs.version }}
           path: debug/
 
   # ------------------------------------------------------------------
@@ -174,23 +157,30 @@ jobs:
       - name: Download Windows executable
         uses: actions/download-artifact@v4
         with:
-          name: KitsuKeisuu-windows-latest-${{ steps.version.outputs.version }}
+          name: KitsuKeisuu-windows-latest-native-${{ steps.version.outputs.version }}
           path: dist-win
 
-      # ---- Download Linux executable ----
-      - name: Download Linux executable
+      # ---- Download Linux native AppImage ----
+      - name: Download Linux native AppImage
         uses: actions/download-artifact@v4
         with:
-          name: KitsuKeisuu-ubuntu-latest-${{ steps.version.outputs.version }}
-          path: dist-linux
+          name: KitsuKeisuu-ubuntu-latest-native-${{ steps.version.outputs.version }}
+          path: dist-linux-native
+
+      # ---- Download Linux i386 AppImage ----
+      - name: Download Linux i386 AppImage
+        uses: actions/download-artifact@v4
+        with:
+          name: KitsuKeisuu-ubuntu-latest-i386-${{ steps.version.outputs.version }}
+          path: dist-linux-i386
 
       # ---- Stage release assets ----
       - name: Stage release assets
         run: |
           mkdir -p release-assets
           cp dist-win/KitsuKeisuu-Win-*.exe release-assets/KitsuKeisuu-Win-${{ steps.version.outputs.version }}.exe
-          cp dist-linux/KitsuKeisuu-Tux-*.AppImage release-assets/KitsuKeisuu-Tux-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
-          cp dist-linux/KitsuKeisuu-Tux-i386-*.AppImage release-assets/KitsuKeisuu-Tux-i386-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
+          cp dist-linux-native/KitsuKeisuu-Tux-*.AppImage release-assets/KitsuKeisuu-Tux-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
+          cp dist-linux-i386/KitsuKeisuu-Tux-i386-*.AppImage release-assets/KitsuKeisuu-Tux-i386-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
 
       # ---- Check if release already exists for this tag ----
       - name: Check if release already exists
