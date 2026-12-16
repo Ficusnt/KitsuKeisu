@@ -106,7 +106,7 @@ def _build_appimage(built_exe):
     if not appimagetool:
         print("  (aviso) appimagetool no encontrado; no se puede crear AppImage")
         print("    Instalálo con: sudo apt-get install appimagetool")
-        return None
+        return
 
     appimage_path = os.path.join(ROOT, f"{OUT_NAME}.AppImage")
     if os.path.isfile(appimage_path):
@@ -116,11 +116,9 @@ def _build_appimage(built_exe):
     print("  corriendo appimagetool...")
     ret = subprocess.run(cmd, cwd=ROOT, check=False)
     if ret.returncode != 0:
-        print("ERROR: falló appimagetool.")
-        sys.exit(ret.returncode)
-
-    _rmtree(appdir)
-    return appimage_path
+        print("  (aviso) falló appimagetool; no se puede crear AppImage")
+        _rmtree(appdir)
+        return
 
 
 def _build_appimage_i386():
@@ -133,17 +131,17 @@ def _build_appimage_i386():
     docker = _which("docker")
     if not docker:
         print("  (aviso) docker no encontrado; no se puede construir i386")
-        return None
+        return
 
     appimagetool = _which("appimagetool")
     if not appimagetool:
         print("  (aviso) appimagetool no encontrado; no se puede crear AppImage i386")
-        return None
+        return
 
     dockerfile = os.path.join(ROOT, "INSTALL", "Dockerfile.i386")
     if not os.path.isfile(dockerfile):
         print("  (aviso) Dockerfile.i386 no encontrado; saltando i386")
-        return None
+        return
 
     image_name = "kitsukeisuu-i386"
     appimage_name = f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage"
@@ -159,8 +157,8 @@ def _build_appimage_i386():
         check=False,
     )
     if ret.returncode != 0:
-        print("ERROR: falló la build de Docker i386.")
-        sys.exit(ret.returncode)
+        print("  (aviso) falló la build de Docker i386; saltando i386")
+        return
 
     print("  extrayendo ejecutable i386 del contenedor...")
     ret = subprocess.run(
@@ -257,11 +255,9 @@ def _build_appimage_i386():
     print("  corriendo appimagetool (i386)...")
     ret = subprocess.run(cmd, cwd=ROOT, check=False)
     if ret.returncode != 0:
-        print("ERROR: falló appimagetool (i386).")
-        sys.exit(ret.returncode)
-
-    _rmtree(appdir)
-    return appimage_path
+        print("  (aviso) falló appimagetool (i386); no se puede crear AppImage i386")
+        _rmtree(appdir)
+        return
 
 
 def main():
