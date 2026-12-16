@@ -156,6 +156,7 @@ jobs:
       # ---- Download Windows executable ----
       - name: Download Windows executable
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: KitsuKeisuu-windows-latest-native-${{ steps.version.outputs.version }}
           path: dist-win
@@ -163,6 +164,7 @@ jobs:
       # ---- Download Linux native AppImage ----
       - name: Download Linux native AppImage
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: KitsuKeisuu-ubuntu-latest-native-${{ steps.version.outputs.version }}
           path: dist-linux-native
@@ -170,6 +172,7 @@ jobs:
       # ---- Download Linux i386 AppImage ----
       - name: Download Linux i386 AppImage
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: KitsuKeisuu-ubuntu-latest-i386-${{ steps.version.outputs.version }}
           path: dist-linux-i386
@@ -178,7 +181,7 @@ jobs:
       - name: Stage release assets
         run: |
           mkdir -p release-assets
-          cp dist-win/KitsuKeisuuWin-*.exe release-assets/KitsuKeisuu-Win-${{ steps.version.outputs.version }}.exe
+          cp dist-win/KitsuKeisuuWin-*.exe release-assets/KitsuKeisuu-Win-${{ steps.version.outputs.version }}.exe 2>/dev/null || true
           cp dist-linux-native/KitsuKeisuu-Tux-*.AppImage release-assets/KitsuKeisuu-Tux-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
           cp dist-linux-i386/KitsuKeisuu-Tux-i386-*.AppImage release-assets/KitsuKeisuu-Tux-i386-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
 
