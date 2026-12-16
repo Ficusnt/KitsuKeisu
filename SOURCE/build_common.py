@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 build_common.py — código compartido entre build_win.py y build_linux.py.
 
