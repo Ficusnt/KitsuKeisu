@@ -93,7 +93,7 @@ jobs:
         with:
           name: KitsuKeisuu-${{ matrix.os }}-${{ matrix.arch }}-${{ steps.version.outputs.version }}
           path: |
-            KitsuKeisuu-Win-*.exe
+            KitsuKeisuuWin-*.exe
             KitsuKeisuu-Tux-*.AppImage
 
       # ---- Upload PyInstaller diagnostics (best-effort, never fails the build) ----
@@ -178,7 +178,7 @@ jobs:
       - name: Stage release assets
         run: |
           mkdir -p release-assets
-          cp dist-win/KitsuKeisuu-Win-*.exe release-assets/KitsuKeisuu-Win-${{ steps.version.outputs.version }}.exe
+          cp dist-win/KitsuKeisuuWin-*.exe release-assets/KitsuKeisuu-Win-${{ steps.version.outputs.version }}.exe
           cp dist-linux-native/KitsuKeisuu-Tux-*.AppImage release-assets/KitsuKeisuu-Tux-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
           cp dist-linux-i386/KitsuKeisuu-Tux-i386-*.AppImage release-assets/KitsuKeisuu-Tux-i386-${{ steps.version.outputs.version }}.AppImage 2>/dev/null || true
 
