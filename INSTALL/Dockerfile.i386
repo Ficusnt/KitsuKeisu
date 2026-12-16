@@ -4,7 +4,7 @@
 #
 # Usage:
 #   docker buildx build --platform linux/i386 -t kitsukeisuu-i386 -f INSTALL/Dockerfile.i386 .
-FROM i386/ubuntu:22.04
+FROM --platform=linux/i386 ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
