@@ -5,11 +5,16 @@ import tkinter as tk
 from theme import (
     ACCENT,
     BG,
+    BTN_PADX,
+    BTN_PADY,
     FG_DARK,
     FG_LIGHT,
     FONT_BOLD,
     FONT_NORMAL,
     MUTED,
+    SPACING_L,
+    SPACING_S,
+    SPACING_XS,
 )
 
 
@@ -31,7 +36,7 @@ class SavePDFDialog(tk.Frame):
             if len(parts) >= 2: edif = parts[1]
             if len(parts) >= 3: unid = parts[2]
 
-        container = tk.Frame(self, bg=BG, padx=20, pady=20)
+        container = tk.Frame(self, bg=BG, padx=SPACING_L, pady=SPACING_L)
         container.pack(fill="both", expand=True)
 
         fields = [
@@ -43,10 +48,10 @@ class SavePDFDialog(tk.Frame):
         self.vars = []
         for label_text, default_val in fields:
             row = tk.Frame(container, bg=BG)
-            row.pack(fill="x", pady=5)
+            row.pack(fill="x", pady=SPACING_XS)
             tk.Label(row, text=label_text, font=FONT_NORMAL, bg=BG, fg=FG_DARK, width=15, anchor="w").pack(side="left")
             var = tk.StringVar(value=default_val)
-            tk.Entry(row, textvariable=var, font=FONT_NORMAL, width=25, relief="solid", bd=1).pack(side="left", padx=5)
+            tk.Entry(row, textvariable=var, font=FONT_NORMAL, width=28, relief="solid", bd=1).pack(side="left", padx=SPACING_S)
             self.vars.append(var)
 
         btn_frame = tk.Frame(container, bg=BG)
@@ -55,12 +60,12 @@ class SavePDFDialog(tk.Frame):
         if self.on_back:
             back_btn = tk.Button(btn_frame, text="Volver", command=self._on_back,
                                 bg=MUTED, fg=FG_LIGHT, font=FONT_NORMAL,
-                                relief="flat", padx=20, pady=5, cursor="hand2")
-            back_btn.pack(side="left", padx=(0, 10))
+                                relief="flat", padx=BTN_PADX, pady=BTN_PADY, cursor="hand2")
+            back_btn.pack(side="left", padx=(0, SPACING_S))
 
         btn = tk.Button(btn_frame, text="Generar PDF", command=self._on_ok,
                         bg=ACCENT, fg=FG_LIGHT, font=FONT_BOLD,
-                        relief="flat", padx=20, pady=5, cursor="hand2")
+                        relief="flat", padx=BTN_PADX, pady=BTN_PADY, cursor="hand2")
         btn.pack(side="left")
 
     def _on_ok(self):

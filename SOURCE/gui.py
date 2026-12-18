@@ -299,24 +299,24 @@ class DataEditor(tk.Frame):
         cv.trace_add("write", lambda *_: (self._persist_input(), self._update_total()))
 
         fe = tk.Entry(frm, textvariable=fv, font=FONT_NORMAL,
-                      width=10, relief="solid", bd=1)
+                      width=12, relief="solid", bd=1)
         fe.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         ce = tk.Entry(frm, textvariable=cv, font=FONT_NORMAL,
-                      width=18, relief="solid", bd=1, justify="right")
+                      width=20, relief="solid", bd=1, justify="right")
         ce.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
         ce.bind("<Tab>",    self._tab_from_capital)
         ce.bind("<Return>", self._enter_from_capital)
 
         btn_del  = tk.Button(frm, text="X", font=FONT_BOLD,
                              bg=BTN_DANGER,  fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=5, pady=2, cursor="hand2", width=2)
+                             padx=8, pady=6, cursor="hand2", width=2)
         btn_edit = tk.Button(frm, text="~", font=FONT_SMALL,
                              bg=BTN_NEUTRAL, fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=5, pady=2, cursor="hand2", width=2)
+                             padx=8, pady=6, cursor="hand2", width=2)
         btn_add  = tk.Button(frm, text="+", font=FONT_BOLD,
                              bg=ACCENT,      fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=5, pady=2, cursor="hand2", width=2)
+                             padx=8, pady=6, cursor="hand2", width=2)
         btn_add.pack(side="right",  padx=(0, SPACING_XS), pady=SPACING_XS)
         btn_edit.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
         btn_del.pack(side="right",  padx=(0, SPACING_XS), pady=SPACING_XS)
@@ -343,6 +343,8 @@ class DataEditor(tk.Frame):
 
     def _escape(self):
         self._on_cancel_cb()
+
+    # â”€â”€ Crash-recovery persistence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     # â”€â”€ Crash-recovery persistence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -728,6 +730,13 @@ class TablaOptions(tk.Frame):
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 480)
         h = self.winfo_reqheight()
+        # Clamp to 95% of screen bounds so the window fits on small screens.
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight()
+        w = min(w, int(sw * 0.95))
+        h = min(h, int(sh * 0.95))
+        w = max(w, 420)
+        h = max(h, 400)
         if self._on_resize:
             self._on_resize(w, h)
 
@@ -833,6 +842,13 @@ class PercentOptions(tk.Frame):
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 420)
         h = self.winfo_reqheight()
+        # Clamp to 95% of screen bounds so the window fits on small screens.
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight()
+        w = min(w, int(sw * 0.95))
+        h = min(h, int(sh * 0.95))
+        w = max(w, 420)
+        h = max(h, 400)
         if self._on_resize:
             self._on_resize(w, h)
 
