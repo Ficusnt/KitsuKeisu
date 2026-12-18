@@ -291,7 +291,7 @@ class DataEditor(tk.Frame):
 
         num_lbl = tk.Label(frm, text=str(idx + 1), width=3, bg=bg,
                            fg="#999", font=FONT_SMALL, anchor="center")
-        num_lbl.pack(side="left", padx=(4, 0), pady=3)
+        num_lbl.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         fv = tk.StringVar(value=date_val)
         cv = tk.StringVar(value=cap_val)
@@ -300,26 +300,26 @@ class DataEditor(tk.Frame):
 
         fe = tk.Entry(frm, textvariable=fv, font=FONT_NORMAL,
                       width=10, relief="solid", bd=1)
-        fe.pack(side="left", padx=4, pady=3)
+        fe.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         ce = tk.Entry(frm, textvariable=cv, font=FONT_NORMAL,
                       width=18, relief="solid", bd=1, justify="right")
-        ce.pack(side="left", padx=4, pady=3)
+        ce.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
         ce.bind("<Tab>",    self._tab_from_capital)
         ce.bind("<Return>", self._enter_from_capital)
 
-        btn_del  = tk.Button(frm, text="X", font=("Segoe UI", 9, "bold"),
+        btn_del  = tk.Button(frm, text="X", font=FONT_BOLD,
                              bg=BTN_DANGER,  fg=FG_LIGHT, relief="flat", bd=0,
                              padx=5, pady=2, cursor="hand2", width=2)
-        btn_edit = tk.Button(frm, text="~", font=("Segoe UI", 9),
+        btn_edit = tk.Button(frm, text="~", font=FONT_SMALL,
                              bg=BTN_NEUTRAL, fg=FG_LIGHT, relief="flat", bd=0,
                              padx=5, pady=2, cursor="hand2", width=2)
-        btn_add  = tk.Button(frm, text="+", font=("Segoe UI", 9, "bold"),
+        btn_add  = tk.Button(frm, text="+", font=FONT_BOLD,
                              bg=ACCENT,      fg=FG_LIGHT, relief="flat", bd=0,
                              padx=5, pady=2, cursor="hand2", width=2)
-        btn_add.pack(side="right",  padx=(0, 4), pady=3)
-        btn_edit.pack(side="right", padx=(0, 2), pady=3)
-        btn_del.pack(side="right",  padx=(0, 2), pady=3)
+        btn_add.pack(side="right",  padx=(0, SPACING_XS), pady=SPACING_XS)
+        btn_edit.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+        btn_del.pack(side="right",  padx=(0, SPACING_XS), pady=SPACING_XS)
 
         row = {
             "frame":       frm,
@@ -335,6 +335,7 @@ class DataEditor(tk.Frame):
 
         self._entries.insert(idx, row)
         self._wire_row(idx)
+        self.after(50, lambda: self._canvas.yview_moveto(1.0))
 
     def fit(self):
         """Resize the outer master window to match this view's content."""
@@ -374,20 +375,20 @@ class DataEditor(tk.Frame):
         _draw_workflow_ribbon(self, step=0)
         
         tk.Label(self, text="Datos a calcular", font=FONT_TITLE,
-                 bg=BG, fg=FG_DARK).pack(pady=(16, 2))
+                 bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_XS))
         tk.Label(self, text="Fecha: MM/AA   Capital: numero (ej. 15000 o 1.500,50)",
-                 font=FONT_SMALL, bg=BG, fg="#666").pack(pady=(0, 8))
+                 font=FONT_SMALL, bg=BG, fg=MUTED).pack(pady=(0, SPACING_XS))
 
 
         # Header â€” extra column for the action buttons
         hdr = tk.Frame(self, bg=ACCENT)
-        hdr.pack(fill="x", padx=20)
+        hdr.pack(fill="x", padx=SPACING_M)
         for txt, w in (("#", 3), ("Fecha", 10), ("Capital", 18), ("", 10)):
             tk.Label(hdr, text=txt, width=w, bg=ACCENT, fg=FG_LIGHT,
-                     font=FONT_BOLD, anchor="w").pack(side="left", padx=6, pady=4)
+                     font=FONT_BOLD, anchor="w").pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         outer = tk.Frame(self, bg=BG)
-        outer.pack(fill="both", expand=True, padx=20, pady=(0, 4))
+        outer.pack(fill="both", expand=True, padx=SPACING_M, pady=(0, SPACING_XS))
         self._canvas = tk.Canvas(outer, bg=BG_TABLE, highlightthickness=1,
                                  highlightbackground=BORDER)
         sb = tk.Scrollbar(outer, orient="vertical", command=self._canvas.yview)
@@ -410,12 +411,12 @@ class DataEditor(tk.Frame):
         self._total_lbl.pack(fill="x", padx=20, pady=(4, 0))
 
         bb = tk.Frame(self, bg=BG)
-        bb.pack(fill="x", padx=20, pady=(4, 16))
-        _styled_btn(bb, "Limpiar tabla",    self._clear_all,   BTN_DANGER,  14).pack(side="left", padx=(0, 6))
+        bb.pack(fill="x", padx=SPACING_M, pady=(SPACING_XS, SPACING_L))
+        _styled_btn(bb, "Limpiar tabla",    self._clear_all,   BTN_DANGER,  14).pack(side="left", padx=(0, SPACING_XS))
         _styled_btn(bb, "Cargar desde PDF", self._load_pdf,    BTN_NEUTRAL, 16).pack(side="left")
         # spacer pushes right-side buttons to the far right
         tk.Frame(bb, bg=BG).pack(side="left", fill="x", expand=True)
-        _styled_btn(bb, "Volver",           self._on_cancel_cb, BTN_NEUTRAL, 10).pack(side="left", padx=(0, 6))
+        _styled_btn(bb, "Volver",           self._on_cancel_cb, BTN_NEUTRAL, 10).pack(side="left", padx=(0, SPACING_XS))
         _styled_btn(bb, "Continuar ->",     self._on_continue, ACCENT,      14).pack(side="left")
 
     # ------------------------------------------------------------------
@@ -1095,10 +1096,10 @@ class ScraperConfig(tk.Frame):
                       width=44, relief="solid", bd=1)
         ue.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
-        btn_del = tk.Button(frm, text="-", font=("Segoe UI", 9, "bold"),
+        btn_del = tk.Button(frm, text="-", font=FONT_BOLD,
                             bg=BTN_DANGER, fg=FG_LIGHT, relief="flat", bd=0,
                             padx=5, pady=2, cursor="hand2", width=2)
-        btn_add = tk.Button(frm, text="+", font=("Segoe UI", 9, "bold"),
+        btn_add = tk.Button(frm, text="+", font=FONT_BOLD,
                             bg=ACCENT, fg=FG_LIGHT, relief="flat", bd=0,
                             padx=5, pady=2, cursor="hand2", width=2)
         btn_add.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
