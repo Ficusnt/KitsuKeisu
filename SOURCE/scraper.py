@@ -33,7 +33,6 @@ def get_base_dir():
 
 
 BASE_PATH = get_base_dir()
-CONFIG_CFG = os.path.join(BASE_PATH, "agendae.cfg")
 TABLAS_PATH = os.path.join(BASE_PATH, "TABLAS")
 TABLAS_CONFIG = os.path.join(TABLAS_PATH, "config.txt")
 
@@ -126,7 +125,24 @@ def guardar_configuracion(retencion, tablas):
     Las tablas se agrupan por prefijo (parte antes del primer '_') con
     un comentario de seccion por grupo, y la retencion va al final del
     archivo, igual que en el config.txt original.
+
+    Preserva la sección [agendae] si ya existe en el archivo.
     """
+    # Leer credenciales existentes si las hay
+    agendae_section = ""
+    if os.path.exists(TABLAS_CONFIG):
+        import configparser
+        cfg = configparser.ConfigParser()
+        cfg.read(TABLAS_CONFIG, encoding="utf-8")
+        if cfg.has_section("agendae"):
+            sec = cfg["agendae"]
+            lines = ["[agendae]"]
+            for key in ("usuario", "password", "url"):
+                if sec.has_option(key):
+                    lines.append(f"{key} = {sec.get(key)}")
+            lines.append("")
+            agendae_section = "\n".join(lines)
+
     # Agrupar por prefijo (parte antes del primer '_')
     grupos = {}
     orden = []
@@ -151,27 +167,30 @@ def guardar_configuracion(retencion, tablas):
     lines.append(f"retencion = {retencion}")
     lines.append("")
 
+    # Unir sección de credenciales al principio
+    all_lines = agendae_section + [""] + lines if agendae_section else lines
+
     with open(TABLAS_CONFIG, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write("\n".join(all_lines))
 
 
 def leer_credenciales():
-    if not os.path.exists(CONFIG_CFG):
+    if not os.path.exists(TABLAS_CONFIG):
         raise FileNotFoundError(
-            f"No se encontró {CONFIG_CFG}. Crealo con una sección [agendae] "
+            f"No se encontró {TABLAS_CONFIG}. Crealo con una sección [agendae] "
             f"que tenga usuario / password / url.")
 
     import configparser
     cfg = configparser.ConfigParser()
-    cfg.read(CONFIG_CFG, encoding="utf-8")
+    cfg.read(TABLAS_CONFIG, encoding="utf-8")
     if not cfg.has_section("agendae"):
-        raise ValueError("agendae.cfg debe tener una sección [agendae].")
+        raise ValueError(f"{TABLAS_CONFIG} debe tener una sección [agendae].")
     sec = cfg["agendae"]
     usuario = sec.get("usuario", "").strip()
     password = sec.get("password", "").strip()
     url = sec.get("url", "https://www.agendae.com.ar/").strip()
     if not usuario or not password:
-        raise ValueError("Faltan usuario/password en agendae.cfg.")
+        raise ValueError("Faltan usuario/password en la sección [agendae] de TABLAS/config.txt.")
     return usuario, password, url
 
 

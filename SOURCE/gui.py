@@ -18,6 +18,16 @@ from tkinter import filedialog, messagebox, ttk
 
 from _save_dialog import SavePDFDialog
 from styles import *
+from update_check import UpdateCheckButton
+
+# Windows DPI awareness — prevents the UI from rendering tiny on scaled
+# displays (125%, 150%, etc.). No-op on Linux and older Windows.
+if sys.platform == "win32":
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # PROCESS_PER_MONITOR_DPI_AWARE
+    except (ImportError, AttributeError, OSError):
+        pass
 
 
 def _draw_workflow_ribbon(parent, step):
@@ -134,13 +144,13 @@ def _app_version():
 # Credenciales de agendae.com.ar (primera ejecucion)
 # ---------------------------------------------------------------------------
 def _agendae_cfg_path():
-    """Ruta de agendae.cfg segun el BASE_PATH del modulo fox."""
-    return os.path.join(_fox().BASE_PATH, "agendae.cfg")
+    """Ruta de TABLAS/config.txt segun el BASE_PATH del modulo fox."""
+    return os.path.join(_fox().BASE_PATH, "TABLAS", "config.txt")
 
 
 def _prompt_agendae_credentials(parent):
     """Pide al usuario sus credenciales de agendae.com.ar y las guarda
-    en agendae.cfg. Devuelve True si se escribio el archivo, False si cancelo."""
+    en TABLAS/config.txt. Devuelve True si se escribio el archivo, False si cancelo."""
     dlg = tk.Toplevel(parent)
     dlg.title("FOX — Primer uso: credenciales de agendae.com.ar")
     dlg.configure(bg=BG)
@@ -150,7 +160,7 @@ def _prompt_agendae_credentials(parent):
 
     tk.Label(dlg, text="Configuracion del scraper", font=FONT_TITLE,
              bg=BG, fg=FG_DARK).pack(pady=(20, 4))
-    tk.Label(dlg, text="No se encontro agendae.cfg. Ingresá tus credenciales de "
+    tk.Label(dlg, text="No se encontro TABLAS/config.txt. Ingresá tus credenciales de "
                        "agendae.com.ar para poder actualizar las tablas.",
              font=FONT_NORMAL, bg=BG, fg="#555", wraplength=360,
              justify="center").pack(pady=(0, 16), padx=20)
@@ -189,7 +199,7 @@ def _prompt_agendae_credentials(parent):
             resultado["ok"] = True
         except OSError as exc:
             messagebox.showerror("No se pudo guardar",
-                                 f"No se pudo escribir agendae.cfg:\n{exc}", parent=dlg)
+                                 f"No se pudo escribir {os.path.basename(_agendae_cfg_path())}:\n{exc}", parent=dlg)
             return
         dlg.destroy()
 
@@ -206,7 +216,7 @@ def _prompt_agendae_credentials(parent):
 
 
 def _ensure_agendae_cfg(parent):
-    """Si no existe agendae.cfg, pide credenciales al usuario y las crea.
+    """Si no existe TABLAS/config.txt, pide credenciales al usuario y las crea.
     Devuelve True si el archivo existe (ya estaba o se acaba de crear), False si cancelo."""
     if os.path.exists(_agendae_cfg_path()):
         return True
@@ -237,14 +247,94 @@ class DataEditor(tk.Frame):
         self._entries = []   # list of dicts, one per row
         self._persist_after_id = None
         self._total_lbl = None
-        self._build_ui()
-        for date, value in (initial_rows or []):
-            fox = _fox()
-            self._add_row(date_val=date, cap_val=fox.format_money(value)[1:])
-        if not self._entries:
-            self._add_row()
-        self._update_total()
         self._chrome_h = None
+        self._build_ui()
+        # Queue rows for batched creation so the GUI stays responsive
+        # (5966 rows × multiple tkinter widgets would freeze for ~18s otherwise)
+        self._pending_rows = [(date, _fox().format_money(value)[1:])
+                              for date, value in (initial_rows or [])]
+        # If no initial rows, add one empty row so the table is never blank
+        if not self._pending_rows:
+            self._pending_rows.append(("", ""))
+        self._add_row_batch()
+
+    def _add_row_batch(self, batch_size=50):
+        """Add rows in batches with after() callbacks so the GUI stays
+        responsive while building thousands of table rows."""
+        for _ in range(batch_size):
+            if not self._pending_rows:
+                break
+            date_val, cap_val = self._pending_rows.pop(0)
+            self._add_row(date_val=date_val, cap_val=cap_val)
+        if self._pending_rows:
+            self.after(10, self._add_row_batch)
+        else:
+            # All rows added — finalize once
+            self._renumber()
+            self._update_total()
+            self._auto_resize()
+
+    def _add_row(self, date_val="", cap_val="", insert_after=None):
+        """Append a new row, or insert it immediately after insert_after index."""
+        if insert_after is None:
+            idx = len(self._entries)
+        else:
+            idx = insert_after + 1
+
+        bg  = self._row_bg(idx)
+        frm = tk.Frame(self._rf, bg=bg)
+
+        if insert_after is None or idx >= len(self._entries):
+            frm.pack(fill="x")
+        else:
+            frm.pack(fill="x", after=self._entries[insert_after]["frame"])
+
+        num_lbl = tk.Label(frm, text=str(idx + 1), width=3, bg=bg,
+                           fg="#999", font=FONT_SMALL, anchor="center")
+        num_lbl.pack(side="left", padx=(4, 0), pady=3)
+
+        fv = tk.StringVar(value=date_val)
+        cv = tk.StringVar(value=cap_val)
+
+        cv.trace_add("write", lambda *_: (self._persist_input(), self._update_total()))
+
+        fe = tk.Entry(frm, textvariable=fv, font=FONT_NORMAL,
+                      width=10, relief="solid", bd=1)
+        fe.pack(side="left", padx=4, pady=3)
+
+        ce = tk.Entry(frm, textvariable=cv, font=FONT_NORMAL,
+                      width=18, relief="solid", bd=1, justify="right")
+        ce.pack(side="left", padx=4, pady=3)
+        ce.bind("<Tab>",    self._tab_from_capital)
+        ce.bind("<Return>", self._enter_from_capital)
+
+        btn_del  = tk.Button(frm, text="X", font=("Segoe UI", 9, "bold"),
+                             bg=BTN_DANGER,  fg=FG_LIGHT, relief="flat", bd=0,
+                             padx=5, pady=2, cursor="hand2", width=2)
+        btn_edit = tk.Button(frm, text="~", font=("Segoe UI", 9),
+                             bg=BTN_NEUTRAL, fg=FG_LIGHT, relief="flat", bd=0,
+                             padx=5, pady=2, cursor="hand2", width=2)
+        btn_add  = tk.Button(frm, text="+", font=("Segoe UI", 9, "bold"),
+                             bg=ACCENT,      fg=FG_LIGHT, relief="flat", bd=0,
+                             padx=5, pady=2, cursor="hand2", width=2)
+        btn_add.pack(side="right",  padx=(0, 4), pady=3)
+        btn_edit.pack(side="right", padx=(0, 2), pady=3)
+        btn_del.pack(side="right",  padx=(0, 2), pady=3)
+
+        row = {
+            "frame":       frm,
+            "num_lbl":     num_lbl,
+            "fecha_var":   fv,
+            "cap_var":     cv,
+            "fecha_entry": fe,
+            "cap_entry":   ce,
+            "btn_del":     btn_del,
+            "btn_edit":    btn_edit,
+            "btn_add":     btn_add,
+        }
+
+        self._entries.insert(idx, row)
+        self._wire_row(idx)
 
     def fit(self):
         """Resize the outer master window to match this view's content."""
@@ -276,7 +366,8 @@ class DataEditor(tk.Frame):
                     rows.append((date, value))
                 except ValueError:
                     pass
-        fox.write_input_file(rows)
+        if rows:
+            fox.write_input_file(rows)
 
     def _build_ui(self):
         # Visual progress indicator at the top
@@ -395,10 +486,7 @@ class DataEditor(tk.Frame):
 
         self._entries.insert(idx, row)
         self._wire_row(idx)
-        self._bind_scroll_recursive(frm)
-        self._renumber()
         self.after(50, lambda: self._canvas.yview_moveto(1.0))
-        self.after(60, self._auto_resize)
 
     def _wire_row(self, idx):
         """Attach button commands for the row at idx."""
@@ -445,11 +533,20 @@ class DataEditor(tk.Frame):
 
     def _on_scroll(self, event):
         if event.delta:
-            self._canvas.yview_scroll(-1 * (event.delta // 120), "units")
+            units = -1 * (event.delta // 120)
         elif event.num == 4:
-            self._canvas.yview_scroll(-1, "units")
+            units = -1
         elif event.num == 5:
-            self._canvas.yview_scroll(1, "units")
+            units = 1
+        else:
+            return
+        # Clamp scroll to prevent overscrolling past the top or bottom
+        first, last = self._canvas.yview()
+        if units < 0 and first <= 0:
+            return  # Already at top
+        if units > 0 and last >= 1:
+            return  # Already at bottom
+        self._canvas.yview_scroll(units, "units")
 
     def _bind_scroll_recursive(self, widget):
         """Bind MouseWheel on widget and all its descendants."""
@@ -477,6 +574,8 @@ class DataEditor(tk.Frame):
         self._canvas.configure(height=content_h)
         # Floor the width so the per-row buttons aren't clipped on any DPI/font.
         w = max(self.winfo_reqwidth(), self._rf.winfo_reqwidth() + 60)
+        # Clamp width to 95% of screen width so it fits on small screens.
+        w = min(w, int(self.winfo_screenwidth() * 0.95))
         h = self._chrome_h + content_h
         if self._on_resize:
             self._on_resize(w, h)
@@ -637,23 +736,22 @@ class TablaOptions(tk.Frame):
     def _build_ui(self):
         # Visual progress indicator at the top
         _draw_workflow_ribbon(self, step=1)
-        
-        tk.Label(self, text="Seleccionar tabla (CSV)", font=FONT_TITLE,
-                 bg=BG, fg=FG_DARK).pack(pady=(20, 12))
 
+        tk.Label(self, text="Seleccionar tabla (CSV)", font=FONT_TITLE,
+                 bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_S))
 
         if not self._csvs:
             tk.Label(self, text="No se encontraron archivos CSV en la carpeta TABLAS.",
-                     font=FONT_NORMAL, bg=BG, fg="#b71c1c", wraplength=400).pack(pady=20)
+                     font=FONT_NORMAL, bg=BG, fg=ERROR_FG, wraplength=400).pack(pady=SPACING_L)
             _styled_btn(self, "Cerrar", self._on_back_cb, BTN_NEUTRAL, 12).pack()
             return
 
         lf = tk.Frame(self, bg=BG)
-        lf.pack(padx=24, fill="x")
+        lf.pack(padx=SPACING_M, fill="x")
         tk.Label(lf, text="Tabla:", font=FONT_BOLD, bg=BG, fg=FG_DARK).pack(anchor="w")
 
         lbf = tk.Frame(lf, bg=BG)
-        lbf.pack(fill="x", pady=(2, 10))
+        lbf.pack(fill="x", pady=(SPACING_XS, SPACING_S))
         sb = tk.Scrollbar(lbf, orient="vertical")
         self._lb = tk.Listbox(lbf, font=FONT_NORMAL, height=7,
                               yscrollcommand=sb.set, selectmode="single",
@@ -667,17 +765,17 @@ class TablaOptions(tk.Frame):
         self._lb.selection_set(0)
 
         mf = tk.Frame(self, bg=BG)
-        mf.pack(padx=24, fill="x", pady=(0, 16))
+        mf.pack(padx=SPACING_M, fill="x", pady=(0, SPACING_L))
         tk.Label(mf, text="Multiplicador global:", font=FONT_BOLD,
                  bg=BG, fg=FG_DARK).pack(anchor="w")
         self._mv = tk.StringVar(value="1")
         tk.Entry(mf, textvariable=self._mv, font=FONT_NORMAL,
-                 width=10, relief="solid", bd=1).pack(anchor="w", pady=(2, 0))
+                 width=10, relief="solid", bd=1).pack(anchor="w", pady=(SPACING_XS, 0))
 
         bb = tk.Frame(self, bg=BG)
-        bb.pack(padx=24, fill="x", pady=(0, 20))
+        bb.pack(padx=SPACING_M, fill="x", pady=(0, SPACING_L))
         _styled_btn(bb, "Generar PDF", self._generate, ACCENT,      14).pack(side="right")
-        _styled_btn(bb, "Volver",      self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, 6))
+        _styled_btn(bb, "Volver",      self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, SPACING_S))
 
     def _generate(self):
         sel = self._lb.curselection()
@@ -743,31 +841,31 @@ class PercentOptions(tk.Frame):
     def _build_ui(self):
         # Visual progress indicator at the top
         _draw_workflow_ribbon(self, step=1)
-        
+
         tk.Label(self, text="Calculo por porcentaje", font=FONT_TITLE,
-                 bg=BG, fg=FG_DARK).pack(pady=(20, 12))
+                 bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_S))
         form = tk.Frame(self, bg=BG)
-        form.pack(padx=32, fill="x")
+        form.pack(padx=SPACING_L, fill="x")
 
         tk.Label(form, text="Porcentaje base mensual (%):", font=FONT_BOLD,
-                 bg=BG, fg=FG_DARK).grid(row=0, column=0, sticky="w", pady=(0, 4))
+                 bg=BG, fg=FG_DARK).grid(row=0, column=0, sticky="w", pady=(0, SPACING_XS))
         self._pv = tk.StringVar()
         tk.Entry(form, textvariable=self._pv, font=FONT_NORMAL,
-                 width=12, relief="solid", bd=1).grid(row=1, column=0, sticky="w", pady=(0, 16))
+                 width=12, relief="solid", bd=1).grid(row=1, column=0, sticky="w", pady=(0, SPACING_M))
 
         tk.Label(form, text="Desplazar mes:", font=FONT_BOLD,
-                 bg=BG, fg=FG_DARK).grid(row=2, column=0, sticky="w", pady=(0, 2))
+                 bg=BG, fg=FG_DARK).grid(row=2, column=0, sticky="w", pady=(0, SPACING_XS))
         tk.Label(form, text="(0 = mes actual, +2 = dos meses adelante, -1 = mes anterior)",
-                 font=FONT_SMALL, bg=BG, fg="#777", wraplength=340,
-                 justify="left").grid(row=3, column=0, sticky="w", pady=(0, 4))
+                 font=FONT_SMALL, bg=BG, fg=MUTED, wraplength=340,
+                 justify="left").grid(row=3, column=0, sticky="w", pady=(0, SPACING_S))
         self._sv = tk.StringVar(value="0")
         tk.Entry(form, textvariable=self._sv, font=FONT_NORMAL,
                  width=8, relief="solid", bd=1).grid(row=4, column=0, sticky="w")
 
         bb = tk.Frame(self, bg=BG)
-        bb.pack(padx=24, fill="x", pady=(24, 20))
+        bb.pack(padx=SPACING_L, fill="x", pady=(SPACING_L, SPACING_L))
         _styled_btn(bb, "Generar PDF", self._generate, ACCENT,      14).pack(side="right")
-        _styled_btn(bb, "Volver",      self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, 6))
+        _styled_btn(bb, "Volver",      self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, SPACING_S))
 
     def _generate(self):
         try:
@@ -856,6 +954,7 @@ class ScraperConfig(tk.Frame):
         self._entries = []   # list of dicts, one per row
         self._persist_after_id = None
         self._ret_var = None
+        self._chrome_h = None
         self._build_ui()
         self._load_config()
         # Siempre dejar una fila vacia al final para agregar nuevas entradas
@@ -915,22 +1014,22 @@ class ScraperConfig(tk.Frame):
         _draw_workflow_ribbon(self, step=2)
 
         tk.Label(self, text="Configuracion del scraper", font=FONT_TITLE,
-                 bg=BG, fg=FG_DARK).pack(pady=(16, 2))
+                 bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_XS))
         tk.Label(self, text="Editar TABLAS/config.txt", font=FONT_SMALL,
-                 bg=BG, fg="#666").pack(pady=(0, 8))
+                 bg=BG, fg=MUTED).pack(pady=(0, SPACING_S))
 
         tk.Label(self, text="Tablas configuradas:", font=FONT_BOLD,
-                 bg=BG, fg=FG_DARK).pack(anchor="w", padx=20, pady=(12, 2))
+                 bg=BG, fg=FG_DARK).pack(anchor="w", padx=SPACING_M, pady=(SPACING_M, SPACING_XS))
 
         # Header — extra column for the action buttons
         hdr = tk.Frame(self, bg=ACCENT)
-        hdr.pack(fill="x", padx=20)
+        hdr.pack(fill="x", padx=SPACING_M)
         for txt, w in (("Nombre", 22), ("URL", 44), ("", 10)):
             tk.Label(hdr, text=txt, width=w, bg=ACCENT, fg=FG_LIGHT,
-                     font=FONT_BOLD, anchor="w").pack(side="left", padx=6, pady=4)
+                     font=FONT_BOLD, anchor="w").pack(side="left", padx=SPACING_XS, pady=SPACING_S)
 
         outer = tk.Frame(self, bg=BG)
-        outer.pack(fill="both", expand=True, padx=20, pady=(0, 4))
+        outer.pack(fill="both", expand=True, padx=SPACING_M, pady=(0, SPACING_S))
         self._canvas = tk.Canvas(outer, bg=BG_TABLE, highlightthickness=1,
                                  highlightbackground=BORDER)
         sb = tk.Scrollbar(outer, orient="vertical", command=self._canvas.yview)
@@ -948,18 +1047,18 @@ class ScraperConfig(tk.Frame):
 
         # Retencion (debajo de las tablas)
         rf = tk.Frame(self, bg=BG)
-        rf.pack(fill="x", padx=20, pady=(8, 0))
+        rf.pack(fill="x", padx=SPACING_M, pady=(SPACING_M, 0))
         tk.Label(rf, text="Retencion de snapshots (meses):", font=FONT_BOLD,
                  bg=BG, fg=FG_DARK).pack(anchor="w")
         self._ret_var = tk.StringVar(value="6")
         tk.Entry(rf, textvariable=self._ret_var, font=FONT_NORMAL,
-                 width=10, relief="solid", bd=1).pack(anchor="w", pady=(2, 0))
+                 width=10, relief="solid", bd=1).pack(anchor="w", pady=(SPACING_XS, 0))
         self._ret_var.trace_add("write", lambda *_: self._on_entry_change())
 
         # Barra inferior
         bb = tk.Frame(self, bg=BG)
-        bb.pack(fill="x", padx=20, pady=(4, 16))
-        _styled_btn(bb, "Volver", self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, 6))
+        bb.pack(fill="x", padx=SPACING_M, pady=(SPACING_XS, SPACING_L))
+        _styled_btn(bb, "Volver", self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, SPACING_S))
         _styled_btn(bb, "Ejecutar scraper ahora", self._run_scraper, ACCENT, 16).pack(side="right")
 
     # ------------------------------------------------------------------
@@ -990,11 +1089,11 @@ class ScraperConfig(tk.Frame):
 
         ne = tk.Entry(frm, textvariable=nv, font=FONT_NORMAL,
                       width=22, relief="solid", bd=1)
-        ne.pack(side="left", padx=4, pady=3)
+        ne.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         ue = tk.Entry(frm, textvariable=uv, font=FONT_NORMAL,
                       width=44, relief="solid", bd=1)
-        ue.pack(side="left", padx=4, pady=3)
+        ue.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         btn_del = tk.Button(frm, text="-", font=("Segoe UI", 9, "bold"),
                             bg=BTN_DANGER, fg=FG_LIGHT, relief="flat", bd=0,
@@ -1002,8 +1101,8 @@ class ScraperConfig(tk.Frame):
         btn_add = tk.Button(frm, text="+", font=("Segoe UI", 9, "bold"),
                             bg=ACCENT, fg=FG_LIGHT, relief="flat", bd=0,
                             padx=5, pady=2, cursor="hand2", width=2)
-        btn_add.pack(side="right", padx=(0, 4), pady=3)
-        btn_del.pack(side="right", padx=(0, 2), pady=3)
+        btn_add.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+        btn_del.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
 
         row = {
             "frame": frm,
@@ -1017,10 +1116,7 @@ class ScraperConfig(tk.Frame):
 
         self._entries.insert(idx, row)
         self._wire_row(idx)
-        self._bind_scroll_recursive(frm)
-        self._renumber()
         self.after(50, lambda: self._canvas.yview_moveto(1.0))
-        self.after(60, self._auto_resize)
 
     def _wire_row(self, idx):
         """Attach button commands for the row at idx."""
@@ -1059,11 +1155,20 @@ class ScraperConfig(tk.Frame):
     # ------------------------------------------------------------------
     def _on_scroll(self, event):
         if event.delta:
-            self._canvas.yview_scroll(-1 * (event.delta // 120), "units")
+            units = -1 * (event.delta // 120)
         elif event.num == 4:
-            self._canvas.yview_scroll(-1, "units")
+            units = -1
         elif event.num == 5:
-            self._canvas.yview_scroll(1, "units")
+            units = 1
+        else:
+            return
+        # Clamp scroll to prevent overscrolling past the top or bottom
+        first, last = self._canvas.yview()
+        if units < 0 and first <= 0:
+            return  # Already at top
+        if units > 0 and last >= 1:
+            return  # Already at bottom
+        self._canvas.yview_scroll(units, "units")
 
     def _bind_scroll_recursive(self, widget):
         """Bind MouseWheel on widget and all its descendants."""
@@ -1085,6 +1190,7 @@ class ScraperConfig(tk.Frame):
         content_h = min(self._rf.winfo_reqheight(), avail_content)
         self._canvas.configure(height=content_h)
         w = max(self.winfo_reqwidth(), self._rf.winfo_reqwidth() + 60)
+        w = min(w, int(self.winfo_screenwidth() * 0.95))
         h = self._chrome_h + content_h
         if self._on_resize:
             self._on_resize(w, h)
@@ -1201,13 +1307,13 @@ class MainWindow(tk.Tk):
         self._view = f
         f.pack(fill="both", expand=True)
 
-        tk.Label(f, text="FOX", font=("Segoe UI", 38, "bold"),
-                 bg=BG, fg=ACCENT).pack(pady=(36, 2))
+        tk.Label(f, text="FOX", font=FONT_TITLE,
+                 bg=BG, fg=ACCENT).pack(pady=(SPACING_L, SPACING_XS))
         tk.Label(f, text="Actualizador de valores",
-                 font=FONT_NORMAL, bg=BG, fg="#555").pack(pady=(0, 36))
+                 font=FONT_NORMAL, bg=BG, fg=MUTED).pack(pady=(0, SPACING_L))
 
         bf = tk.Frame(f, bg=BG)
-        bf.pack(fill="x", padx=40)
+        bf.pack(fill="x", padx=SPACING_L)
         bf.columnconfigure(0, weight=1)
         for i, (label, cmd, color) in enumerate([
             ("Tablas",                      lambda: self._start_flow("tabla"),      ACCENT),
@@ -1215,14 +1321,28 @@ class MainWindow(tk.Tk):
             ("Actualizar tablas (scraper)", self._run_scraper,                      BTN_NEUTRAL),
         ]):
             _styled_btn(bf, label, cmd, color, width=0).grid(
-                row=i, column=0, sticky="ew", pady=7)
+                row=i, column=0, sticky="ew", pady=SPACING_S)
 
         tk.Label(f, text="", bg=BG).pack(expand=True)
-        tk.Label(f, text=f"v{_app_version()}", font=FONT_SMALL, bg=BG, fg="#ccc").pack(pady=(0, 10))
+        ver_frame = tk.Frame(f, bg=BG)
+        ver_frame.pack(pady=(0, SPACING_S))
+        tk.Label(ver_frame, text=f"v{_app_version()}", font=FONT_SMALL, bg=BG, fg=MUTED).pack(side="left")
+        update_btn = UpdateCheckButton(ver_frame, current_version=_app_version())
+        update_btn.pack(side="left", padx=(SPACING_XS, 0))
+        update_btn.check()
 
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 440)
         h = self.winfo_reqheight()
+        # Clamp to 95% of screen bounds so the window fits on small screens
+        # (1366x768 native monitor, 1080p forced).
+        sw = self.winfo_screenwidth()
+        sh = self.winfo_screenheight()
+        w = min(w, int(sw * 0.95))
+        h = min(h, int(sh * 0.95))
+        # Floor the window size so it never gets too small.
+        w = max(w, 440)
+        h = max(h, 320)
         _center(self, w, h)
 
     def _start_flow(self, mode):

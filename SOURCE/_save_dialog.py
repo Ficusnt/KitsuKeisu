@@ -1,14 +1,17 @@
 import os
 import tkinter as tk
 
-# Constants/Styles
-FONT_NORMAL  = ("Segoe UI", 12)
-FONT_BOLD    = ("Segoe UI", 12, "bold")
-FONT_SMALL   = ("Segoe UI", 10)
-BG           = "#f5f5f5"
-ACCENT       = "#1565c0"
-FG_DARK      = "#212121"
-FG_LIGHT     = "#ffffff"
+# Constants/Styles — imported from the design system instead of duplicated
+from theme import (
+    ACCENT,
+    BG,
+    FG_DARK,
+    FG_LIGHT,
+    FONT_BOLD,
+    FONT_NORMAL,
+    MUTED,
+)
+
 
 class SavePDFDialog(tk.Frame):
     def __init__(self, parent, suggested_name="", on_ok=None, on_back=None):
@@ -49,10 +52,9 @@ class SavePDFDialog(tk.Frame):
         btn_frame = tk.Frame(container, bg=BG)
         btn_frame.pack()
 
-        # Using simple tk.Button for dialog to avoid dependency on _styled_btn outside module
         if self.on_back:
             back_btn = tk.Button(btn_frame, text="Volver", command=self._on_back,
-                                bg="#757575", fg=FG_LIGHT, font=FONT_NORMAL,
+                                bg=MUTED, fg=FG_LIGHT, font=FONT_NORMAL,
                                 relief="flat", padx=20, pady=5, cursor="hand2")
             back_btn.pack(side="left", padx=(0, 10))
 

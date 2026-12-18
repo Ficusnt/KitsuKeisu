@@ -14,8 +14,7 @@ KitsuKeisuu.exe
 
 # Carpetas innecesarias
 PLANILLAS/
-TABLAS/*
-!TABLAS/config.txt
+TABLAS/
 
 # Entorno virtual de Linux (creado por install.sh)
 .venv/

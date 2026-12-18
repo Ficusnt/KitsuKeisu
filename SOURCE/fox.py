@@ -189,11 +189,11 @@ CE_FL_MARGIN = 12
 
 
 # =================================
-# CONFIG READER (agendae.cfg)
+# CONFIG READER (TABLAS/config.txt)
 # =================================
 def read_pdf_title():
-    """Read the PDF report title from agendae.cfg [pdf] section."""
-    cfg_path = os.path.join(BASE_PATH, "agendae.cfg")
+    """Read the PDF report title from TABLAS/config.txt [pdf] section."""
+    cfg_path = os.path.join(BASE_PATH, "TABLAS", "config.txt")
     if not os.path.exists(cfg_path):
         return ""
     cfg = configparser.ConfigParser()
