@@ -1,5 +1,6 @@
 ﻿"""
 gui.py — Interfaz gráfica completa para FOX.
+Diseño Material 3.
 
 Una sola ventana: MainWindow alterna entre vistas (menú, editor de datos y
 opciones de tabla/porcentaje) sin abrir ventanas separadas.
@@ -33,31 +34,30 @@ if sys.platform == "win32":
 def _draw_workflow_ribbon(parent, step):
     """Draws the visual progress indicator: Datos -> Opciones -> PDF"""
     ribbon = tk.Frame(parent, bg=BG)
-    ribbon.pack(pady=(20, 0), fill="x")
-    
+    ribbon.pack(pady=(SPACING_L, SPACING_S), fill="x")
+
     steps = ["Datos", "Opciones", "PDF"]
     for i, name in enumerate(steps):
-        # Color the current step in ACCENT, others in BTN_NEUTRAL
-        color = ACCENT if i == step else BTN_NEUTRAL
-        
-        # Step label
-        lbl = tk.Label(ribbon, text=name, font=FONT_BOLD, bg=color, fg=FG_LIGHT, 
-                       padx=15, pady=5, relief="flat")
-        lbl.pack(side="left", padx=5, expand=True, fill="x")
-        
-        # Arrow (if not last)
-        if i < len(steps) - 1:
-            arrow = tk.Label(ribbon, text="➔", font=FONT_BOLD, bg=BG, fg=BTN_NEUTRAL)
-            arrow.pack(side="left", padx=5)
+        color = ACCENT if i == step else SURFACE_CONTAINER
+        fg = FG_LIGHT if i == step else MUTED
+        weight = "bold" if i == step else "normal"
+        lbl = tk.Label(ribbon, text=name, font=(FONT_TITLE[0], FONT_TITLE[1], weight),
+                       bg=color, fg=fg,
+                       padx=SPACING_L, pady=SPACING_S, relief="flat")
+        lbl.pack(side="left", padx=SPACING_XS, expand=True, fill="x")
 
+        if i < len(steps) - 1:
+            arrow = tk.Label(ribbon, text="➔", font=FONT_BOLD, bg=BG, fg=MUTED)
+            arrow.pack(side="left", padx=SPACING_XS)
 
 
 def _styled_btn(parent, text, command, color=None, width=18):
+    """Build a Material Design 3 filled button."""
     color = color or ACCENT
     btn = tk.Button(
         parent, text=text, command=command,
         bg=color, fg=FG_LIGHT, font=FONT_NORMAL,
-        relief="flat", bd=0, padx=12, pady=6,
+        relief="flat", bd=0, padx=BTN_PADX, pady=BTN_PADY,
         cursor="hand2", width=width,
         activebackground=ACCENT_DARK, activeforeground=FG_LIGHT,
     )
@@ -66,10 +66,26 @@ def _styled_btn(parent, text, command, color=None, width=18):
     return btn
 
 
+def _outlined_btn(parent, text, command, color=None, width=18):
+    """Build an outlined Material Design 3 button."""
+    color = color or OUTLINE
+    btn = tk.Button(
+        parent, text=text, command=command,
+        bg=BG, fg=color, font=FONT_NORMAL,
+        relief="solid", bd=1, padx=BTN_PADX, pady=BTN_PADY,
+        cursor="hand2", width=width,
+        activebackground=SURFACE_CONTAINER_LOW, activeforeground=color,
+    )
+    btn.bind("<Enter>", lambda e: btn.config(bg=SURFACE_CONTAINER_LOW))
+    btn.bind("<Leave>", lambda e: btn.config(bg=BG))
+    return btn
+
+
 def _center(win, w, h):
     win.update_idletasks()
-    x = (win.winfo_screenwidth()  - w) // 2
+    x = (win.winfo_screenwidth() - w) // 2
     y = (win.winfo_screenheight() - h) // 2
+    y = max(0, y)
     win.geometry(f"{w}x{h}+{x}+{y}")
 
 
@@ -89,8 +105,9 @@ def _open_pdf(path):
 
 _fox_module = None
 
+
 def _fox():
-    """Import fox module â€” cached after first call."""
+    """Import fox module — cached after first call."""
     global _fox_module
     if _fox_module is not None:
         return _fox_module
@@ -103,6 +120,7 @@ def _fox():
 
 
 _scraper_module = None
+
 
 def _import_scraper():
     """Import scraper module — cached after first call."""
@@ -118,18 +136,7 @@ def _import_scraper():
 
 
 def _app_version():
-    """Resuelve la versión de la app.
-
-    Prioridad: modulo _version (generado por CI desde el tag de git) ->
-    archivo VERSION en la raíz -> valor por defecto "2.0".
-    """
-    try:
-        import _version  # generado en build; vive junto a gui.py
-        v = getattr(_version, "__version__", "").strip()
-        if v:
-            return v
-    except ImportError:
-        pass
+    """Read the version from VERSION file."""
     try:
         with open(os.path.join(_fox().BASE_PATH, "VERSION"), "r", encoding="utf-8") as f:
             v = f.read().strip()
@@ -140,39 +147,42 @@ def _app_version():
     return "2.0"
 
 
-# ---------------------------------------------------------------------------
-# Credenciales de agendae.com.ar (primera ejecucion)
-# ---------------------------------------------------------------------------
+# ===========================================================================
+# Credenciales de agendae.com.ar (primera ejecución)
+# ===========================================================================
+
 def _agendae_cfg_path():
-    """Ruta de TABLAS/config.txt segun el BASE_PATH del modulo fox."""
+    """Ruta de TABLAS/config.txt según el BASE_PATH del módulo fox."""
     return os.path.join(_fox().BASE_PATH, "TABLAS", "config.txt")
 
 
 def _prompt_agendae_credentials(parent):
     """Pide al usuario sus credenciales de agendae.com.ar y las guarda
-    en TABLAS/config.txt. Devuelve True si se escribio el archivo, False si cancelo."""
+    en TABLAS/config.txt. Devuelve True si se escribió el archivo."""
     dlg = tk.Toplevel(parent)
-    dlg.title("FOX — Primer uso: credenciales de agendae.com.ar")
+    dlg.title("FOX — Credenciales de agendae.com.ar")
     dlg.configure(bg=BG)
     dlg.resizable(False, False)
     dlg.transient(parent)
     dlg.grab_set()
 
-    tk.Label(dlg, text="Configuracion del scraper", font=FONT_TITLE,
-             bg=BG, fg=FG_DARK).pack(pady=(20, 4))
-    tk.Label(dlg, text="No se encontro TABLAS/config.txt. Ingresá tus credenciales de "
-                       "agendae.com.ar para poder actualizar las tablas.",
-             font=FONT_NORMAL, bg=BG, fg="#555", wraplength=360,
-             justify="center").pack(pady=(0, 16), padx=20)
+    tk.Label(dlg, text="Credenciales de agendae.com.ar", font=FONT_TITLE,
+             bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_S))
+    tk.Label(dlg, text="Ingresá tus credenciales de agendae.com.ar para poder actualizar las tablas.",
+             font=FONT_NORMAL, bg=BG, fg=MUTED, wraplength=360,
+             justify="center").pack(pady=(0, SPACING_L), padx=SPACING_L)
 
     form = tk.Frame(dlg, bg=BG)
-    form.pack(padx=20, pady=(0, 16))
+    form.pack(padx=SPACING_M, pady=(0, SPACING_M))
 
     def _field(label, default=""):
-        tk.Label(form, text=label, font=FONT_BOLD, bg=BG, fg=FG_DARK).pack(anchor="w", pady=(8, 2))
-        e = tk.Entry(form, font=FONT_NORMAL, width=34, relief="solid", bd=1)
-        e.pack(fill="x")
+        row = tk.Frame(form, bg=BG)
+        row.pack(fill="x", pady=SPACING_XS)
+        tk.Label(row, text=label, font=FONT_NORMAL, bg=BG, fg=FG_DARK,
+                 width=15, anchor="w").pack(side="left")
+        e = tk.Entry(row, font=FONT_NORMAL, width=30, relief="solid", bd=1)
         e.insert(0, default)
+        e.pack(side="left", padx=SPACING_S)
         return e
 
     e_usuario = _field("Usuario")
@@ -199,7 +209,8 @@ def _prompt_agendae_credentials(parent):
             resultado["ok"] = True
         except OSError as exc:
             messagebox.showerror("No se pudo guardar",
-                                 f"No se pudo escribir {os.path.basename(_agendae_cfg_path())}:\n{exc}", parent=dlg)
+                                 f"No se pudo escribir {os.path.basename(_agendae_cfg_path())}:\n{exc}",
+                                 parent=dlg)
             return
         dlg.destroy()
 
@@ -207,8 +218,8 @@ def _prompt_agendae_credentials(parent):
         dlg.destroy()
 
     bb = tk.Frame(dlg, bg=BG)
-    bb.pack(pady=(0, 20))
-    _styled_btn(bb, "Guardar y continuar", _guardar, ACCENT, 16).pack(side="left", padx=(0, 8))
+    bb.pack(pady=(SPACING_L, SPACING_M))
+    _styled_btn(bb, "Guardar y continuar", _guardar, ACCENT, 16).pack(side="left", padx=(0, SPACING_S))
     _styled_btn(bb, "Cancelar", _cancelar, BTN_NEUTRAL, 12).pack(side="left")
 
     dlg.wait_window(dlg)
@@ -217,7 +228,7 @@ def _prompt_agendae_credentials(parent):
 
 def _ensure_agendae_cfg(parent):
     """Si no existe TABLAS/config.txt, pide credenciales al usuario y las crea.
-    Devuelve True si el archivo existe (ya estaba o se acaba de crear), False si cancelo."""
+    Devuelve True si el archivo existe (ya estaba o se acaba de crear)."""
     if os.path.exists(_agendae_cfg_path()):
         return True
     return _prompt_agendae_credentials(parent)
@@ -228,11 +239,11 @@ def _ensure_agendae_cfg(parent):
 # ===========================================================================
 
 class DataEditor(tk.Frame):
-    """Scrollable table for editing (Fecha MM/AA, Capital) rows.
+    """Editable table for editing (Fecha MM/AA, Capital) rows.
 
-    Per-row buttons: X delete, pen focus-fecha, + insert below.
-    Bottom bar: Limpiar tabla | Cargar desde PDF  //  Cancelar | Continuar ->
-    Window auto-sizes to content (capped at 88 % of screen height).
+    Per-row buttons: X delete, ~ focus-fecha, + insert below.
+    Bottom bar: Limpiar tabla | Cargar desde PDF  //  Cancelar | Continuar →
+    Window auto-sizes to content (capped at 88% of screen height).
     MouseWheel works from anywhere inside the table area.
     """
 
@@ -250,17 +261,14 @@ class DataEditor(tk.Frame):
         self._chrome_h = None
         self._build_ui()
         # Queue rows for batched creation so the GUI stays responsive
-        # (5966 rows × multiple tkinter widgets would freeze for ~18s otherwise)
         self._pending_rows = [(date, _fox().format_money(value)[1:])
                               for date, value in (initial_rows or [])]
-        # If no initial rows, add one empty row so the table is never blank
         if not self._pending_rows:
             self._pending_rows.append(("", ""))
         self._add_row_batch()
 
     def _add_row_batch(self, batch_size=50):
-        """Add rows in batches with after() callbacks so the GUI stays
-        responsive while building thousands of table rows."""
+        """Add rows in batches with after() callbacks so the GUI stays responsive."""
         for _ in range(batch_size):
             if not self._pending_rows:
                 break
@@ -269,9 +277,9 @@ class DataEditor(tk.Frame):
         if self._pending_rows:
             self.after(10, self._add_row_batch)
         else:
-            # All rows added — finalize once
             self._renumber()
             self._update_total()
+            self._chrome_h = None
             self._auto_resize()
 
     def _add_row(self, date_val="", cap_val="", insert_after=None):
@@ -281,16 +289,17 @@ class DataEditor(tk.Frame):
         else:
             idx = insert_after + 1
 
-        bg  = self._row_bg(idx)
+        bg = self._row_bg(idx)
         frm = tk.Frame(self._rf, bg=bg)
 
         if insert_after is None or idx >= len(self._entries):
-            frm.pack(fill="x")
+            frm.pack(fill="x", pady=1)
         else:
-            frm.pack(fill="x", after=self._entries[insert_after]["frame"])
+            frm.pack(fill="x", after=self._entries[insert_after]["frame"],
+                     pady=SPACING_XS)
 
         num_lbl = tk.Label(frm, text=str(idx + 1), width=3, bg=bg,
-                           fg="#999", font=FONT_SMALL, anchor="center")
+                           fg=MUTED, font=FONT_SMALL, anchor="center")
         num_lbl.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         fv = tk.StringVar(value=date_val)
@@ -338,15 +347,11 @@ class DataEditor(tk.Frame):
         self.after(50, lambda: self._canvas.yview_moveto(1.0))
 
     def fit(self):
-        """Resize the outer master window to match this view's content."""
+        """Resize the outer window to match this view's content."""
         self._auto_resize()
 
     def _escape(self):
         self._on_cancel_cb()
-
-    # â”€â”€ Crash-recovery persistence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-    # â”€â”€ Crash-recovery persistence â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     def _persist_input(self):
         """Debounced write of current rows to input.txt for crash recovery."""
@@ -373,21 +378,19 @@ class DataEditor(tk.Frame):
             fox.write_input_file(rows)
 
     def _build_ui(self):
-        # Visual progress indicator at the top
         _draw_workflow_ribbon(self, step=0)
-        
+
         tk.Label(self, text="Datos a calcular", font=FONT_TITLE,
                  bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_XS))
-        tk.Label(self, text="Fecha: MM/AA   Capital: numero (ej. 15000 o 1.500,50)",
+        tk.Label(self, text="Fecha: MM/AA   Capital: número (ej. 15000 o 1.500,50)",
                  font=FONT_SMALL, bg=BG, fg=MUTED).pack(pady=(0, SPACING_XS))
 
-
-        # Header â€” extra column for the action buttons
         hdr = tk.Frame(self, bg=ACCENT)
         hdr.pack(fill="x", padx=SPACING_M)
         for txt, w in (("#", 3), ("Fecha", 10), ("Capital", 18), ("", 10)):
             tk.Label(hdr, text=txt, width=w, bg=ACCENT, fg=FG_LIGHT,
-                     font=FONT_BOLD, anchor="w").pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
+                     font=FONT_BOLD, anchor="w").pack(side="left",
+                          padx=SPACING_XS, pady=SPACING_XS)
 
         outer = tk.Frame(self, bg=BG)
         outer.pack(fill="both", expand=True, padx=SPACING_M, pady=(0, SPACING_XS))
@@ -404,92 +407,22 @@ class DataEditor(tk.Frame):
             scrollregion=self._canvas.bbox("all")))
         self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfig(
             self._cw, width=e.width))
-        # Scroll when cursor is over the empty canvas background
         self._canvas.bind("<MouseWheel>", self._on_scroll)
 
-        # Total Capital Label
         self._total_lbl = tk.Label(self, text="Total: $0,00", font=FONT_BOLD,
                                    bg=BG, fg=ACCENT, anchor="e")
-        self._total_lbl.pack(fill="x", padx=20, pady=(4, 0))
+        self._total_lbl.pack(fill="x", padx=SPACING_M, pady=(SPACING_XS, 0))
 
         bb = tk.Frame(self, bg=BG)
         bb.pack(fill="x", padx=SPACING_M, pady=(SPACING_XS, SPACING_L))
         _styled_btn(bb, "Limpiar tabla",    self._clear_all,   BTN_DANGER,  14).pack(side="left", padx=(0, SPACING_XS))
         _styled_btn(bb, "Cargar desde PDF", self._load_pdf,    BTN_NEUTRAL, 16).pack(side="left")
-        # spacer pushes right-side buttons to the far right
         tk.Frame(bb, bg=BG).pack(side="left", fill="x", expand=True)
         _styled_btn(bb, "Volver",           self._on_cancel_cb, BTN_NEUTRAL, 10).pack(side="left", padx=(0, SPACING_XS))
-        _styled_btn(bb, "Continuar ->",     self._on_continue, ACCENT,      14).pack(side="left")
-
-    # ------------------------------------------------------------------
-    # Row management
-    # ------------------------------------------------------------------
+        _styled_btn(bb, "Continuar →",     self._on_continue, ACCENT,      14).pack(side="left")
 
     def _row_bg(self, idx):
         return BG_TABLE if idx % 2 == 0 else ROW_ALT
-
-    def _add_row(self, date_val="", cap_val="", insert_after=None):
-        """Append a new row, or insert it immediately after insert_after index."""
-        if insert_after is None:
-            idx = len(self._entries)
-        else:
-            idx = insert_after + 1
-
-        bg  = self._row_bg(idx)
-        frm = tk.Frame(self._rf, bg=bg)
-
-        if insert_after is None or idx >= len(self._entries):
-            frm.pack(fill="x")
-        else:
-            frm.pack(fill="x", after=self._entries[insert_after]["frame"])
-
-        num_lbl = tk.Label(frm, text=str(idx + 1), width=3, bg=bg,
-                           fg="#999", font=FONT_SMALL, anchor="center")
-        num_lbl.pack(side="left", padx=(4, 0), pady=3)
-
-        fv = tk.StringVar(value=date_val)
-        cv = tk.StringVar(value=cap_val)
-
-        cv.trace_add("write", lambda *_: (self._persist_input(), self._update_total()))
-
-        fe = tk.Entry(frm, textvariable=fv, font=FONT_NORMAL,
-                      width=10, relief="solid", bd=1)
-        fe.pack(side="left", padx=4, pady=3)
-
-        ce = tk.Entry(frm, textvariable=cv, font=FONT_NORMAL,
-                      width=18, relief="solid", bd=1, justify="right")
-        ce.pack(side="left", padx=4, pady=3)
-        ce.bind("<Tab>",    self._tab_from_capital)
-        ce.bind("<Return>", self._enter_from_capital)
-
-        btn_del  = tk.Button(frm, text="X", font=("Segoe UI", 9, "bold"),
-                             bg=BTN_DANGER,  fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=5, pady=2, cursor="hand2", width=2)
-        btn_edit = tk.Button(frm, text="~", font=("Segoe UI", 9),
-                             bg=BTN_NEUTRAL, fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=5, pady=2, cursor="hand2", width=2)
-        btn_add  = tk.Button(frm, text="+", font=("Segoe UI", 9, "bold"),
-                             bg=ACCENT,      fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=5, pady=2, cursor="hand2", width=2)
-        btn_add.pack(side="right",  padx=(0, 4), pady=3)
-        btn_edit.pack(side="right", padx=(0, 2), pady=3)
-        btn_del.pack(side="right",  padx=(0, 2), pady=3)
-
-        row = {
-            "frame":       frm,
-            "num_lbl":     num_lbl,
-            "fecha_var":   fv,
-            "cap_var":     cv,
-            "fecha_entry": fe,
-            "cap_entry":   ce,
-            "btn_del":     btn_del,
-            "btn_edit":    btn_edit,
-            "btn_add":     btn_add,
-        }
-
-        self._entries.insert(idx, row)
-        self._wire_row(idx)
-        self.after(50, lambda: self._canvas.yview_moveto(1.0))
 
     def _wire_row(self, idx):
         """Attach button commands for the row at idx."""
@@ -530,10 +463,6 @@ class DataEditor(tk.Frame):
             row["frame"].config(bg=bg)
             row["num_lbl"].config(bg=bg)
 
-    # ------------------------------------------------------------------
-    # Scroll helpers
-    # ------------------------------------------------------------------
-
     def _on_scroll(self, event):
         if event.delta:
             units = -1 * (event.delta // 120)
@@ -543,55 +472,41 @@ class DataEditor(tk.Frame):
             units = 1
         else:
             return
-        # Clamp scroll to prevent overscrolling past the top or bottom
         first, last = self._canvas.yview()
         if units < 0 and first <= 0:
-            return  # Already at top
+            return
         if units > 0 and last >= 1:
-            return  # Already at bottom
+            return
         self._canvas.yview_scroll(units, "units")
 
     def _bind_scroll_recursive(self, widget):
         """Bind MouseWheel on widget and all its descendants."""
         widget.bind("<MouseWheel>", self._on_scroll)
-        widget.bind("<Button-4>",   self._on_scroll)
-        widget.bind("<Button-5>",   self._on_scroll)
+        widget.bind("<Button-4>", self._on_scroll)
+        widget.bind("<Button-5>", self._on_scroll)
         for child in widget.winfo_children():
             self._bind_scroll_recursive(child)
-
-    # ------------------------------------------------------------------
-    # Auto-resize window to content
-    # ------------------------------------------------------------------
 
     def _auto_resize(self):
         self.update_idletasks()
         max_h = int(self.winfo_screenheight() * self._MAX_H_FRAC)
         if self._chrome_h is None:
             self._chrome_h = self.winfo_reqheight() - self._canvas.winfo_reqheight()
-        # Clamp content so the whole window (bottom bar included) stays on screen.
         avail_content = max(max_h - self._chrome_h, 50)
         content_h = min(self._rf.winfo_reqheight(), avail_content)
-        # Size the canvas to the content so the toplevel's pack-request matches
-        # the geometry we set; otherwise tk squishes the bottom button bar to 1px
-        # when the geometry is smaller than the requested size.
         self._canvas.configure(height=content_h)
-        # Floor the width so the per-row buttons aren't clipped on any DPI/font.
         w = max(self.winfo_reqwidth(), self._rf.winfo_reqwidth() + 60)
-        # Clamp width to 95% of screen width so it fits on small screens.
         w = min(w, int(self.winfo_screenwidth() * 0.95))
+        w = max(w, 420)
         h = self._chrome_h + content_h
+        h = max(h, 320)
         if self._on_resize:
             self._on_resize(w, h)
-
-    # ------------------------------------------------------------------
-    # Tab / Enter keys on capital field
-    # ------------------------------------------------------------------
 
     def _update_total(self):
         """Sum all capital entries and update the total label."""
         if not self._total_lbl:
             return
-        
         fox = _fox()
         total = 0.0
         for row in self._entries:
@@ -600,7 +515,6 @@ class DataEditor(tk.Frame):
                 total += val
             except ValueError:
                 pass
-        
         self._total_lbl.config(text=f"Total: {fox.format_money(total)}")
 
     def _tab_from_capital(self, event):
@@ -621,15 +535,10 @@ class DataEditor(tk.Frame):
                 self.after(80, lambda i=i: self._entries[i + 1]["fecha_entry"].focus_set())
                 return "break"
 
-    # ------------------------------------------------------------------
-    # Bottom-bar actions
-    # ------------------------------------------------------------------
-
     def _clear_all(self):
-        if not messagebox.askyesno(
-                "Limpiar tabla",
-                "Eliminar todas las filas?",
-                parent=self):
+        if not messagebox.askyesno("Limpiar tabla",
+                                   "Eliminar todas las filas?",
+                                   parent=self):
             return
         for row in self._entries:
             row["frame"].destroy()
@@ -669,10 +578,6 @@ class DataEditor(tk.Frame):
         self._update_total()
         self.master._last_loaded_filename = pdf_path
 
-    # ------------------------------------------------------------------
-    # Validation and submit
-    # ------------------------------------------------------------------
-
     def _on_continue(self):
         fox    = _fox()
         rows   = []
@@ -700,9 +605,9 @@ class DataEditor(tk.Frame):
         if errors:
             messagebox.showerror(
                 "Error en los datos",
-                "Hay celdas en rojo con valores invalidos.\n\n"
+                "Hay celdas en rojo con valores inválidos.\n\n"
                 "Fecha: formato MM/AA (ej. 03/24)\n"
-                "Capital: numero (ej. 15000 o 1.500,50)",
+                "Capital: número (ej. 15000 o 1.500,50)",
                 parent=self)
             return
         if not rows:
@@ -730,7 +635,6 @@ class TablaOptions(tk.Frame):
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 480)
         h = self.winfo_reqheight()
-        # Clamp to 95% of screen bounds so the window fits on small screens.
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         w = min(w, int(sw * 0.95))
@@ -744,7 +648,6 @@ class TablaOptions(tk.Frame):
         self._on_back_cb()
 
     def _build_ui(self):
-        # Visual progress indicator at the top
         _draw_workflow_ribbon(self, step=1)
 
         tk.Label(self, text="Seleccionar tabla (CSV)", font=FONT_TITLE,
@@ -790,17 +693,15 @@ class TablaOptions(tk.Frame):
     def _generate(self):
         sel = self._lb.curselection()
         if not sel:
-            messagebox.showerror("Sin seleccion", "Seleccione un CSV.", parent=self)
+            messagebox.showerror("Sin selección", "Seleccione un CSV.", parent=self)
             return
         try:
             mult = float(self._mv.get().replace(",", "."))
         except ValueError:
-            messagebox.showerror("Error", "El multiplicador debe ser un numero.", parent=self)
+            messagebox.showerror("Error", "El multiplicador debe ser un número.", parent=self)
             return
 
-        # PDF Naming Dialog
         suggested = getattr(self.master, "_last_loaded_filename", "") or ""
-        
         selected_csv = self._lb.get(sel[0]) if sel else None
         current_mult = mult
 
@@ -810,13 +711,9 @@ class TablaOptions(tk.Frame):
             if not filename:
                 filename = "Reporte"
             filename = f"{filename} (tabla)"
-
             res_file = _fox().from_tabla(
-                self._rows,
-                selected_csv,
-                current_mult,
-                filename,
-                admin, edif, unid
+                self._rows, selected_csv, current_mult,
+                filename, admin, edif, unid
             )
             self.master._last_loaded_filename = res_file
             messagebox.showinfo("Listo", f"PDF generado:\n{os.path.basename(res_file)}", parent=self)
@@ -842,7 +739,6 @@ class PercentOptions(tk.Frame):
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 420)
         h = self.winfo_reqheight()
-        # Clamp to 95% of screen bounds so the window fits on small screens.
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         w = min(w, int(sw * 0.95))
@@ -856,10 +752,9 @@ class PercentOptions(tk.Frame):
         self._on_back_cb()
 
     def _build_ui(self):
-        # Visual progress indicator at the top
         _draw_workflow_ribbon(self, step=1)
 
-        tk.Label(self, text="Calculo por porcentaje", font=FONT_TITLE,
+        tk.Label(self, text="Cálculo por porcentaje", font=FONT_TITLE,
                  bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_S))
         form = tk.Frame(self, bg=BG)
         form.pack(padx=SPACING_L, fill="x")
@@ -889,7 +784,7 @@ class PercentOptions(tk.Frame):
             pct = float(self._pv.get().replace(",", "."))
         except ValueError:
             messagebox.showerror("Error",
-                                 "Ingrese un porcentaje valido (ej. 5 o 3,5).", parent=self)
+                                 "Ingrese un porcentaje válido (ej. 5 o 3,5).", parent=self)
             return
 
         shift_raw = self._sv.get().strip()
@@ -899,25 +794,23 @@ class PercentOptions(tk.Frame):
                 shift = int(shift_raw)
             except ValueError:
                 messagebox.showerror("Error",
-                                     "Desplazar mes debe ser un numero entero (ej. 0, 2, -1).",
+                                     "Desplazar mes debe ser un número entero (ej. 0, 2, -1).",
                                      parent=self)
                 return
             if abs(shift) > 120 and not messagebox.askyesno(
-                        "Desplazamiento inusual",
-                        f"El desplazamiento es de {shift} meses ({abs(shift) // 12} aÃ±os aprox.).\n"
-                        "Â¿Continuar de todas formas?",
-                        parent=self):
-                    return
+                    "Desplazamiento inusual",
+                    f"El desplazamiento es de {shift} meses ({abs(shift) // 12} años aprox.).\n"
+                    "¿Continuar de todas formas?",
+                    parent=self):
+                return
 
         today = datetime.now()
         total_months = (today.year * 12 + today.month - 1) + shift
         ref_year  = total_months // 12
-        ref_month = total_months %  12 + 1
+        ref_month = total_months % 12 + 1
         ref_date  = datetime(ref_year, ref_month, 1)
 
-        # PDF Naming Dialog
         suggested = getattr(self.master, "_last_loaded_filename", "") or ""
-        
         current_pct = pct
         current_ref_date = ref_date
 
@@ -955,10 +848,10 @@ class PercentOptions(tk.Frame):
 # ===========================================================================
 
 class ScraperConfig(tk.Frame):
-    """Editor para TABLAS/config.txt: retencion, lista de tablas y ejecucion del scraper.
+    """Editor para TABLAS/config.txt: retención, lista de tablas y ejecución del scraper.
 
     Modelado sobre DataEditor: filas scrollables con Nombre y URL, botones + / - en
-    cada fila, y guardado automatico (debounced) de config.txt en cada cambio.
+    cada fila, y guardado automático (debounced) de config.txt en cada cambio.
     """
 
     _MAX_H_FRAC = 0.88
@@ -974,7 +867,7 @@ class ScraperConfig(tk.Frame):
         self._chrome_h = None
         self._build_ui()
         self._load_config()
-        # Siempre dejar una fila vacia al final para agregar nuevas entradas
+        # Siempre dejar una fila vacía al final para agregar nuevas entradas
         self._add_row()
         self._chrome_h = None
 
@@ -1018,7 +911,7 @@ class ScraperConfig(tk.Frame):
         """Called when any row field changes: persist, recolor, and ensure an empty row at the bottom."""
         self._persist_config()
         self._recolor()
-        # Si la ultima fila tiene contenido, agregar una vacia despues
+        # Si la última fila tiene contenido, agregar una vacía después
         if self._entries:
             last = self._entries[-1]
             if last["name_var"].get().strip() and last["url_var"].get().strip():
@@ -1030,7 +923,7 @@ class ScraperConfig(tk.Frame):
     def _build_ui(self):
         _draw_workflow_ribbon(self, step=2)
 
-        tk.Label(self, text="Configuracion del scraper", font=FONT_TITLE,
+        tk.Label(self, text="Configuración del scraper", font=FONT_TITLE,
                  bg=BG, fg=FG_DARK).pack(pady=(SPACING_L, SPACING_XS))
         tk.Label(self, text="Editar TABLAS/config.txt", font=FONT_SMALL,
                  bg=BG, fg=MUTED).pack(pady=(0, SPACING_S))
@@ -1043,10 +936,10 @@ class ScraperConfig(tk.Frame):
         hdr.pack(fill="x", padx=SPACING_M)
         for txt, w in (("Nombre", 22), ("URL", 44), ("", 10)):
             tk.Label(hdr, text=txt, width=w, bg=ACCENT, fg=FG_LIGHT,
-                     font=FONT_BOLD, anchor="w").pack(side="left", padx=SPACING_XS, pady=SPACING_S)
+                     font=FONT_BOLD, anchor="w").pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
         outer = tk.Frame(self, bg=BG)
-        outer.pack(fill="both", expand=True, padx=SPACING_M, pady=(0, SPACING_S))
+        outer.pack(fill="both", expand=True, padx=SPACING_M, pady=(0, SPACING_XS))
         self._canvas = tk.Canvas(outer, bg=BG_TABLE, highlightthickness=1,
                                  highlightbackground=BORDER)
         sb = tk.Scrollbar(outer, orient="vertical", command=self._canvas.yview)
@@ -1062,10 +955,10 @@ class ScraperConfig(tk.Frame):
             self._cw, width=e.width))
         self._canvas.bind("<MouseWheel>", self._on_scroll)
 
-        # Retencion (debajo de las tablas)
+        # Retención (debajo de las tablas)
         rf = tk.Frame(self, bg=BG)
         rf.pack(fill="x", padx=SPACING_M, pady=(SPACING_M, 0))
-        tk.Label(rf, text="Retencion de snapshots (meses):", font=FONT_BOLD,
+        tk.Label(rf, text="Retención de snapshots (meses):", font=FONT_BOLD,
                  bg=BG, fg=FG_DARK).pack(anchor="w")
         self._ret_var = tk.StringVar(value="6")
         tk.Entry(rf, textvariable=self._ret_var, font=FONT_NORMAL,
@@ -1209,6 +1102,7 @@ class ScraperConfig(tk.Frame):
         w = max(self.winfo_reqwidth(), self._rf.winfo_reqwidth() + 60)
         w = min(w, int(self.winfo_screenwidth() * 0.95))
         h = self._chrome_h + content_h
+        h = max(h, 320)
         if self._on_resize:
             self._on_resize(w, h)
 
@@ -1278,7 +1172,7 @@ class MainWindow(tk.Tk):
     """Single-window view controller.
 
     All views (menu, data editor, tabla/percent options) swap into this one root
-    window â€” no separate toplevels. Closing the window cleans up input.txt.
+    window — no separate toplevels. Closing the window cleans up input.txt.
     """
 
     def __init__(self):
@@ -1351,19 +1245,17 @@ class MainWindow(tk.Tk):
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 440)
         h = self.winfo_reqheight()
-        # Clamp to 95% of screen bounds so the window fits on small screens
-        # (1366x768 native monitor, 1080p forced).
+        # Clamp to 95% of screen bounds so the window fits on small screens.
         sw = self.winfo_screenwidth()
         sh = self.winfo_screenheight()
         w = min(w, int(sw * 0.95))
         h = min(h, int(sh * 0.95))
-        # Floor the window size so it never gets too small.
-        w = max(w, 440)
+        w = max(w, 420)
         h = max(h, 320)
         _center(self, w, h)
 
     def _start_flow(self, mode):
-        """Begin the Tablas or Porcentaje flow â€” seed the editor, then swap."""
+        """Begin the Tablas or Porcentaje flow — seed the editor, then swap."""
         self._mode = mode
         initial = _fox().read_input_file() or []
         self._show_editor(initial)
@@ -1428,16 +1320,16 @@ class MainWindow(tk.Tk):
 
     def _run_scraper(self):
         """Open the scraper configuration view (edit TABLAS/config.txt + run scraper)."""
-        # Primera ejecucion: pedir credenciales de agendae.com.ar si faltan
+        # Primera ejecución: pedir credenciales de agendae.com.ar si faltan
         if not _ensure_agendae_cfg(self):
-            return  # El usuario cancelo; no abrimos la vista del scraper
+            return  # El usuario canceló; no abrimos la vista del scraper
         sc = ScraperConfig(
             self,
             on_back=self._show_menu,
             on_done=self._show_menu,
             on_resize=lambda w, h: _center(self, w, h),
         )
-        self.title("FOX — Configuracion del scraper")
+        self.title("FOX — Configuración del scraper")
         self.resizable(False, False)
         self._set_view(sc)
 
@@ -1453,6 +1345,3 @@ def run_app():
 
 if __name__ == "__main__":
     run_app()
-
-
-

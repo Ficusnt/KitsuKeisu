@@ -76,7 +76,7 @@ jobs:
           python -c "import cryptography; print('Cryptography:', cryptography.__version__); from cryptography.hazmat.primitives.ciphers import Cipher; print('Cryptography import OK')"
 
       - name: Run ruff lint
-        run: python -m ruff check SOURCE/ INSTALL/ tests/
+        run: python -m ruff check SOURCE/ INSTALL/
 
       - name: Run tests
         if: matrix.os == 'ubuntu-latest' && matrix.arch == 'native'

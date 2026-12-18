@@ -1,10 +1,14 @@
-# ============================================================
-#  KitsuKeisuu - configuracion de agendae.com.ar y tablas
-# ============================================================
-
 [agendae]
 usuario = sanchezestudioabogados@gmail.com
 password = maju2915
+url = https://www.agendae.com.ar/
+
+
+# ============================================================
+#  KitsuKeisuu - tablas a actualizar desde agendae.com.ar
+# ============================================================
+
+# URL
 url = https://www.agendae.com.ar/
 
 # BCRA

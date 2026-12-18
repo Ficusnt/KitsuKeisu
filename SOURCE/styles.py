@@ -20,6 +20,7 @@ from colors import (
     MUTED,
     ROW_ALT,
     SUCCESS,
+    SURFACE_CONTAINER,
     WARN,
 )
 from fonts import (
@@ -65,6 +66,7 @@ __all__ = [
     "SPACING_S",
     "SPACING_XS",
     "SUCCESS",
+    "SURFACE_CONTAINER",
     "WARN",
     "Theme",
     "_styled_btn",

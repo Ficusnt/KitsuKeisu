@@ -11,6 +11,8 @@ import tkinter as tk
 import urllib.request
 import webbrowser
 
+from colors import ACCENT, ON_PRIMARY
+
 
 class UpdateCheckButton(tk.Button):
     """Small button that appears next to the version tag when a newer
@@ -21,8 +23,8 @@ class UpdateCheckButton(tk.Button):
             parent,
             text="↻ Update",
             command=self._on_click,
-            bg="#ff9800",        # WARN orange
-            fg="#ffffff",
+            bg=ACCENT,
+            fg=ON_PRIMARY,
             font=("Segoe UI", 9),
             relief="flat",
             bd=0,

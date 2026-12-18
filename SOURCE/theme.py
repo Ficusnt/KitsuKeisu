@@ -1,4 +1,4 @@
-# theme.py — design system for the FOX GUI.
+# theme.py — Material Design 3 design system for the FOX GUI.
 #
 # Aggregates colors, fonts, and spacing into a Theme class, and provides
 # the _styled_btn helper so every view builds buttons the same way.

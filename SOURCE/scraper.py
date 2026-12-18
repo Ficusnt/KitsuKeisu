@@ -129,7 +129,7 @@ def guardar_configuracion(retencion, tablas):
     Preserva la sección [agendae] si ya existe en el archivo.
     """
     # Leer credenciales existentes si las hay
-    agendae_section = ""
+    agendae_section = ["[agendae]"]
     if os.path.exists(TABLAS_CONFIG):
         import configparser
         cfg = configparser.ConfigParser()
@@ -138,10 +138,10 @@ def guardar_configuracion(retencion, tablas):
             sec = cfg["agendae"]
             lines = ["[agendae]"]
             for key in ("usuario", "password", "url"):
-                if sec.has_option(key):
+                if key in sec:
                     lines.append(f"{key} = {sec.get(key)}")
             lines.append("")
-            agendae_section = "\n".join(lines)
+            agendae_section = lines
 
     # Agrupar por prefijo (parte antes del primer '_')
     grupos = {}
