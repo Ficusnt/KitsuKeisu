@@ -97,13 +97,11 @@ def tiene_acceso(session, url):
     Reintenta ante fallos de red porque agendae.com.ar puede tardar mucho
     en responder.
     """
-    last_exc = None
     for attempt in range(1, _LOGIN_RETRIES + 1):
         try:
             r = session.get(url, timeout=_LOGIN_TIMEOUT)
             return "noacceso" not in (r.url or "")
-        except requests.RequestException as exc:
-            last_exc = exc
+        except requests.RequestException:
             if attempt < _LOGIN_RETRIES:
                 print(f"   (intento {attempt} falló, reintentando en "
                       f"{_LOGIN_RETRY_DELAY}s...)")
