@@ -65,7 +65,7 @@ def _build_appimage(built_exe):
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(desktop_dir, f"{OUT_NAME}.desktop")
+    desktop_dst = os.path.join(desktop_dir, "KitsuKeisuu.desktop")
     if os.path.isfile(desktop_src):
         # Copiar el .desktop y fijar Exec al nombre real del ejecutable
         # (appimagetool exige que Exec coincida con el ejecutable en usr/bin)
