@@ -107,12 +107,13 @@ jobs:
 
   # ------------------------------------------------------------------
   # Release: auto-create tag v{VERSION} from VERSION file, then release.
-  # Only runs when VERSION changed (tag doesn't exist yet) and a release
-  # for that tag doesn't already exist (idempotent re-pushes are no-ops).
+  # Runs even if some builds failed (if: always()) so successful builds'
+  # artifacts still get uploaded. If a release for this tag already exists,
+  # assets are uploaded to it (idempotent re-pushes update assets).
   # ------------------------------------------------------------------
   release:
     needs: build
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -127,31 +128,20 @@ jobs:
           echo "Release version: $VER"
           echo "tag=v$VER" >> $GITHUB_OUTPUT
 
-      # ---- Check if tag v{VERSION} already exists remotely ----
-      - name: Check if tag exists
-        id: tag_check
-        shell: bash
-        run: |
-          TAG="v${{ steps.version.outputs.version }}"
-          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q "$TAG"; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Tag $TAG already exists — skipping tag creation."
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "Tag $TAG does not exist — will create."
-          fi
-
-      # ---- Create and push tag v{VERSION} ----
-      - name: Create and push tag
-        if: steps.tag_check.outputs.exists == 'false'
+      # ---- Try to create tag v{VERSION} (ignore if already exists) ----
+      - name: Create tag v{VERSION}
         shell: bash
         run: |
           TAG="v${{ steps.version.outputs.version }}"
           git config user.name "GitHub Actions"
           git config user.email "github-actions@github.com"
-          git tag "$TAG"
-          git push origin "$TAG"
-          echo "Created and pushed tag $TAG."
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            git tag "$TAG"
+            git push origin "$TAG"
+            echo "Created and pushed tag $TAG."
+          else
+            echo "Tag $TAG already exists."
+          fi
 
       # ---- Download Windows executable ----
       - name: Download Windows executable
@@ -193,7 +183,7 @@ jobs:
           TAG="v${{ steps.version.outputs.version }}"
           if gh release view "$TAG" --json tagName -q '.tagName' >/dev/null 2>&1; then
             echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Release already exists for tag $TAG — skipping creation."
+            echo "Release already exists for tag $TAG — will upload assets."
           else
             echo "exists=false" >> $GITHUB_OUTPUT
             echo "No release found for tag $TAG — will create."
@@ -212,5 +202,20 @@ jobs:
           files: release-assets/*
           draft: false
           prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---- Upload assets to existing release (idempotent re-push) ----
+      - name: Upload assets to existing release
+        if: steps.release_check.outputs.exists == 'true'
+        shell: bash
+        run: |
+          TAG="v${{ steps.version.outputs.version }}"
+          if ls release-assets/* >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            echo "Uploaded assets to existing release $TAG."
+          else
+            echo "No assets to upload."
+          fi
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
