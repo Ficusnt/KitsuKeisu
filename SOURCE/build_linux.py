@@ -7,8 +7,9 @@ Produce:
   - KitsuKeisuu-Tux-i386-{VERSION}.AppImage   (--arch i386, via Docker)
 
 Uso:
-    python build_linux.py [--arch native|i386]
+    python build_linux.py [--arch native|i386|all]
 """
+
 import argparse
 import os
 import shutil
@@ -28,6 +29,9 @@ from build_common import (
 
 # Nombre final del ejecutable en la raíz, con la versión embebida.
 OUT_NAME = f"KitsuKeisuu-Tux-{VERSION}"
+
+# Arquitecturas soportadas
+SUPPORTED_ARCHS = ["native", "i386"]
 
 
 def _build_appimage(built_exe):
@@ -63,13 +67,7 @@ def _build_appimage(built_exe):
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
     desktop_dst = os.path.join(desktop_dir, f"{OUT_NAME}.desktop")
     if os.path.isfile(desktop_src):
-        # Copiar el .desktop y fijar Exec al nombre real del ejecutable
-        # (appimagetool exige que Exec coincida con el ejecutable en usr/bin)
-        with open(desktop_src, encoding="utf-8") as f:
-            desktop_content = f.read()
-        desktop_content = desktop_content.replace("Exec=AppRun", f"Exec={OUT_NAME}")
-        with open(desktop_dst, "w", encoding="utf-8") as f:
-            f.write(desktop_content)
+        shutil.copy2(desktop_src, desktop_dst)
     else:
         # Crear un .desktop mínimo si no existe
         with open(desktop_dst, "w", encoding="utf-8") as f:
@@ -111,20 +109,20 @@ def _build_appimage(built_exe):
     appimagetool = _which("appimagetool")
     if not appimagetool:
         print("  (aviso) appimagetool no encontrado; no se puede crear AppImage")
-        print("    Instalálo con: sudo apt-get install appimagetool")
-        return
+        return None
 
     appimage_path = os.path.join(ROOT, f"{OUT_NAME}.AppImage")
     if os.path.isfile(appimage_path):
         os.remove(appimage_path)
 
-    cmd = [appimagetool, appdir, appimage_path]
     print("  corriendo appimagetool...")
-    ret = subprocess.run(cmd, cwd=ROOT, check=False)
+    ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=ROOT, check=False)
     if ret.returncode != 0:
-        print("  (aviso) falló appimagetool; no se puede crear AppImage")
-        _rmtree(appdir)
-        return
+        print("ERROR: falló appimagetool.")
+        sys.exit(ret.returncode)
+
+    _rmtree(appdir)
+    return appimage_path
 
 
 def _build_appimage_i386():
@@ -137,17 +135,17 @@ def _build_appimage_i386():
     docker = _which("docker")
     if not docker:
         print("  (aviso) docker no encontrado; no se puede construir i386")
-        return
+        return None
 
     appimagetool = _which("appimagetool")
     if not appimagetool:
         print("  (aviso) appimagetool no encontrado; no se puede crear AppImage i386")
-        return
+        return None
 
     dockerfile = os.path.join(ROOT, "INSTALL", "Dockerfile.i386")
     if not os.path.isfile(dockerfile):
         print("  (aviso) Dockerfile.i386 no encontrado; saltando i386")
-        return
+        return None
 
     image_name = "kitsukeisuu-i386"
     appimage_name = f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage"
@@ -163,8 +161,8 @@ def _build_appimage_i386():
         check=False,
     )
     if ret.returncode != 0:
-        print("  (aviso) falló la build de Docker i386; saltando i386")
-        return
+        print("ERROR: falló la build de Docker i386.")
+        sys.exit(ret.returncode)
 
     print("  extrayendo ejecutable i386 del contenedor...")
     ret = subprocess.run(
@@ -217,15 +215,8 @@ def _build_appimage_i386():
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
     desktop_dst = os.path.join(desktop_dir, f"KitsuKeisuu-Tux-i386-{VERSION}.desktop")
-    exe_name_i386 = f"KitsuKeisuu-Tux-i386-{VERSION}"
     if os.path.isfile(desktop_src):
-        # Copiar el .desktop y fijar Exec al nombre real del ejecutable
-        # (appimagetool exige que Exec coincida con el ejecutable en usr/bin)
-        with open(desktop_src, encoding="utf-8") as f:
-            desktop_content = f.read()
-        desktop_content = desktop_content.replace("Exec=AppRun", f"Exec={exe_name_i386}")
-        with open(desktop_dst, "w", encoding="utf-8") as f:
-            f.write(desktop_content)
+        shutil.copy2(desktop_src, desktop_dst)
     else:
         # Crear un .desktop mínimo si no existe
         with open(desktop_dst, "w", encoding="utf-8") as f:
@@ -264,21 +255,26 @@ def _build_appimage_i386():
         )
     os.chmod(apprun, 0o755)
 
-    cmd = [appimagetool, appdir, appimage_path]
     print("  corriendo appimagetool (i386)...")
-    ret = subprocess.run(cmd, cwd=ROOT, check=False)
+    ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=ROOT, check=False)
     if ret.returncode != 0:
-        print("  (aviso) falló appimagetool (i386); no se puede crear AppImage i386")
-        _rmtree(appdir)
-        return
+        print("ERROR: falló appimagetool (i386).")
+        sys.exit(ret.returncode)
 
+    _rmtree(appdir)
+    return appimage_path
+
+
+# ===========================================================================
+# MAIN
+# ===========================================================================
 
 def main():
     parser = argparse.ArgumentParser(
         description="Compila KitsuKeisuu con PyInstaller."
     )
     parser.add_argument(
-        "--arch", choices=["native", "i386"], default="native",
+        "--arch", choices=["native", "i386", "all"], default="native",
         help="Arquitectura de destino (default: native)"
     )
     args = parser.parse_args()
@@ -297,80 +293,71 @@ def main():
         print("  Linux:    ./install.sh   (crea/usa .venv e instala)")
         sys.exit(1)
 
-    # Limpieza previa para una build reproducible
-    for folder in ("build", "dist"):
-        _rmtree(os.path.join(ROOT, folder))
-    _rmtree(DEBUG_DIR)
-    root_exe = os.path.join(ROOT, OUT_NAME)
-    if os.path.isfile(root_exe):
-        print(f"  removiendo {OUT_NAME}")
-        try:
-            os.remove(root_exe)
-        except OSError as exc:
-            print(f"  (aviso) no se pudo remover {OUT_NAME}: {exc}")
-
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", SPEC]
-    print("  compilando con PyInstaller...")
-    ret = subprocess.run(cmd, cwd=ROOT, check=False)
-    if ret.returncode != 0:
-        # Dejamos build/ y dist/ para poder depurar (warn-*.txt, xref).
-        print("ERROR: falló la compilación. Se conservó build/ para depurar.")
-        sys.exit(ret.returncode)
-
-    # PyInstaller escribe dist/KitsuKeisuuWin (sin .exe en Linux)
-    built = os.path.join(ROOT, "dist", SPEC_EXE_NAME)
-    if not os.path.isfile(built):
-        print("ERROR: no se generó el ejecutable en dist/.")
-        sys.exit(1)
-
-    # 1) Mover el ejecutable a la raíz con nombre versionado
-    print(f"  moviendo {OUT_NAME} a la raíz")
-    try:
-        os.replace(built, root_exe)
-    except OSError as exc:
-        print(f"ERROR: no se pudo mover el ejecutable: {exc}")
-        sys.exit(1)
-
-    # 2) Guardar los avisos de dependencias en debug/
-    try:
-        warn_src = os.path.join(ROOT, "build", SPEC_EXE_NAME,
-                                f"warn-{SPEC_EXE_NAME}.txt")
-        if os.path.isfile(warn_src):
-            os.makedirs(DEBUG_DIR, exist_ok=True)
-            shutil.copy2(warn_src,
-                         os.path.join(DEBUG_DIR, f"warn-{SPEC_EXE_NAME}.txt"))
-            print(f"  avisos de PyInstaller guardados en debug/"
-                  f"warn-{SPEC_EXE_NAME}.txt")
-        else:
-            print(f"  (aviso) no se encontró warn-{SPEC_EXE_NAME}.txt de "
-                  f"PyInstaller")
-    except OSError as exc:
-        print(f"  (aviso) no se pudo guardar el warn: {exc}")
-
-    # 3) Borrar intermedios (build/ y dist/)
-    _rmtree(os.path.join(ROOT, "build"))
-    _rmtree(os.path.join(ROOT, "dist"))
-
-    # 4) En Linux, empaquetar como AppImage
-    if args.arch == "i386":
-        appimage_path = _build_appimage_i386()
-        if appimage_path:
-            print(f"  AppImage i386 creada: {os.path.basename(appimage_path)}")
+    # Determinar qué arquitecturas construir
+    if args.arch == "all":
+        arches = ["native", "i386"]
     else:
-        appimage_path = _build_appimage(root_exe)
-        if appimage_path:
-            print(f"  AppImage creada: {os.path.basename(appimage_path)}")
+        arches = [args.arch]
 
-    print("-" * 60)
-    print("  Build OK!")
-    print(f"  Ejecutable: {root_exe}")
-    appimage_path_64 = os.path.join(ROOT, f"KitsuKeisuu-Tux-{VERSION}.AppImage")
-    if os.path.isfile(appimage_path_64):
-        print(f"  AppImage:    {appimage_path_64}")
-    appimage_path_i386 = os.path.join(ROOT, f"KitsuKeisuu-Tux-i386-{VERSION}.AppImage")
-    if os.path.isfile(appimage_path_i386):
-        print(f"  AppImage i386: {appimage_path_i386}")
-    print("-" * 60)
+    for arch in arches:
+        print(f"\n{'=' * 60}")
+        print(f"  KitsuKeisuu build (Linux {arch})")
+        print(f"{'=' * 60}")
+
+        if arch == "i386":
+            _build_appimage_i386()
+        else:
+            # Native build
+            print("  compilando con PyInstaller...")
+            ret = subprocess.run(
+                [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", SPEC],
+                cwd=ROOT,
+                check=False,
+            )
+            if ret.returncode != 0:
+                # Dejamos build/ y dist/ para poder depurar (warn-*.txt, xref).
+                print("ERROR: falló la compilación. Se conservó build/ para depurar.")
+                sys.exit(ret.returncode)
+
+            # PyInstaller escribe dist/KitsuKeisuuWin (sin .exe en Linux)
+            built = os.path.join(ROOT, "dist", SPEC_EXE_NAME)
+            if not os.path.isfile(built):
+                print("ERROR: no se generó el ejecutable en dist/.")
+                sys.exit(1)
+
+            # 1) Mover el ejecutable a la raíz con nombre versionado
+            root_exe = os.path.join(ROOT, OUT_NAME)
+            print(f"  moviendo {OUT_NAME} a la raíz")
+            try:
+                os.replace(built, root_exe)
+            except OSError as exc:
+                print(f"ERROR: no se pudo mover el ejecutable: {exc}")
+                sys.exit(1)
+
+            # 2) Guardar los avisos de dependencias en debug/
+            try:
+                warn_src = os.path.join(ROOT, "build", SPEC_EXE_NAME,
+                                        f"warn-{SPEC_EXE_NAME}.txt")
+                if os.path.isfile(warn_src):
+                    os.makedirs(DEBUG_DIR, exist_ok=True)
+                    shutil.copy2(warn_src,
+                                 os.path.join(DEBUG_DIR,
+                                              f"warn-{SPEC_EXE_NAME}.txt"))
+                    print(f"  avisos de PyInstaller guardados en debug/"
+                          f"warn-{SPEC_EXE_NAME}.txt")
+                else:
+                    print(f"  (aviso) no se encontró warn-{SPEC_EXE_NAME}.txt de "
+                          f"PyInstaller")
+            except OSError as exc:
+                print(f"  (aviso) no se pudo guardar el warn: {exc}")
+
+            # 3) Borrar intermedios (build/ y dist/)
+            _rmtree(os.path.join(ROOT, "build"))
+            _rmtree(os.path.join(ROOT, "dist"))
+
+            # 4) En Linux, empaquetar como AppImage
+            print("  empaquetando AppImage...")
+            _build_appimage(root_exe)
 
 
 if __name__ == "__main__":

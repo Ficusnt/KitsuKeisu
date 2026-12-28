@@ -8,9 +8,6 @@ url = https://www.agendae.com.ar/
 #  KitsuKeisuu - tablas a actualizar desde agendae.com.ar
 # ============================================================
 
-# URL
-url = https://www.agendae.com.ar/
-
 # BCRA
 BCRA_ACT_SUM = https://www.agendae.com.ar/listado1.aspx?t=42
 BCRA_ACT_CAP = https://www.agendae.com.ar/listado1.aspx?t=43

@@ -41,6 +41,10 @@ TABLAS_CONFIG = os.path.join(TABLAS_PATH, "config.txt")
 # ---------------------------------------------------------------------------
 _LOGIN_ENDPOINT = "_login.aspx"
 
+_LOGIN_RETRIES = 3
+_LOGIN_RETRY_DELAY = 3  # seconds between retries
+_LOGIN_TIMEOUT = 300  # 5 minutes — agendae.com.ar can be very slow
+
 
 def _nueva_sesion():
     s = requests.Session()
@@ -57,6 +61,9 @@ def login(session, base_url, usuario, password):
 
     El servidor responde con una cadena que empieza con "OK" si el login
     fue exitoso, o un mensaje de error en caso contrario.
+
+    Reintenta automáticamente ante fallos de red/tiempo de espera porque
+    agendae.com.ar puede tardar mucho en responder.
     """
     url = base_url.rstrip("/") + "/" + _LOGIN_ENDPOINT
     data = {
@@ -65,21 +72,43 @@ def login(session, base_url, usuario, password):
         "password": password,
         "entidad": "",
     }
-    r = session.post(url, data=data, timeout=30)
-    r.raise_for_status()
-    resp = r.text.strip()
-    if not resp.startswith("OK"):
-        raise requests.RequestException(
-            f"Login rechazado por el servidor: {resp!r}")
+    last_exc = None
+    for attempt in range(1, _LOGIN_RETRIES + 1):
+        try:
+            r = session.post(url, data=data, timeout=_LOGIN_TIMEOUT)
+            r.raise_for_status()
+            resp = r.text.strip()
+            if resp.startswith("OK"):
+                return
+            raise requests.RequestException(
+                f"Login rechazado por el servidor: {resp!r}")
+        except requests.RequestException as exc:
+            last_exc = exc
+            if attempt < _LOGIN_RETRIES:
+                print(f"   (intento {attempt} falló, reintentando en "
+                      f"{_LOGIN_RETRY_DELAY}s...)")
+                time.sleep(_LOGIN_RETRY_DELAY)
+    raise last_exc
 
 
 def tiene_acceso(session, url):
-    """True si al pedir la página no nos rebota a noacceso1.aspx."""
-    try:
-        r = session.get(url, timeout=30)
-    except requests.RequestException:
-        return False
-    return "noacceso" not in (r.url or "")
+    """True si al pedir la página no nos rebota a noacceso1.aspx.
+
+    Reintenta ante fallos de red porque agendae.com.ar puede tardar mucho
+    en responder.
+    """
+    last_exc = None
+    for attempt in range(1, _LOGIN_RETRIES + 1):
+        try:
+            r = session.get(url, timeout=_LOGIN_TIMEOUT)
+            return "noacceso" not in (r.url or "")
+        except requests.RequestException as exc:
+            last_exc = exc
+            if attempt < _LOGIN_RETRIES:
+                print(f"   (intento {attempt} falló, reintentando en "
+                      f"{_LOGIN_RETRY_DELAY}s...)")
+                time.sleep(_LOGIN_RETRY_DELAY)
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +139,9 @@ def leer_configuracion():
                 except ValueError:
                     pass
                 continue
+            # Claves de credenciales [agendae] (usuario/password/url) no son tablas.
+            if key.lower() in ("usuario", "password", "url"):
+                continue
             if val.lower().startswith("http"):
                 tablas.append({"name": key, "url": val})
 
@@ -131,17 +163,45 @@ def guardar_configuracion(retencion, tablas):
     # Leer credenciales existentes si las hay
     agendae_section = ["[agendae]"]
     if os.path.exists(TABLAS_CONFIG):
-        import configparser
-        cfg = configparser.ConfigParser()
-        cfg.read(TABLAS_CONFIG, encoding="utf-8")
-        if cfg.has_section("agendae"):
-            sec = cfg["agendae"]
-            lines = ["[agendae]"]
-            for key in ("usuario", "password", "url"):
-                if key in sec:
-                    lines.append(f"{key} = {sec.get(key)}")
-            lines.append("")
-            agendae_section = lines
+        try:
+            import configparser
+            cfg = configparser.ConfigParser()
+            cfg.read(TABLAS_CONFIG, encoding="utf-8")
+            if cfg.has_section("agendae"):
+                sec = cfg["agendae"]
+                lines = ["[agendae]"]
+                for key in ("usuario", "password", "url"):
+                    if key in sec:
+                        lines.append(f"{key} = {sec.get(key)}")
+                lines.append("")
+                agendae_section = list(lines)  # COPY, not reference
+        except configparser.Error:
+            # config.txt puede estar malformado (p.ej. opciones duplicadas).
+            # Lee credenciales de [agendae] línea por línea sin configparser
+            # para no perder usuario/password/url.
+            manual_lines = ["[agendae]"]
+            seen = set()
+            try:
+                in_agendae = False
+                with open(TABLAS_CONFIG, "r", encoding="utf-8") as f:
+                    for raw in f:
+                        line = raw.strip()
+                        if line == "[agendae]":
+                            in_agendae = True
+                            continue
+                        if line.startswith("[") and line.endswith("]") and line != "[agendae]":
+                            in_agendae = False
+                            continue
+                        if in_agendae and "=" in line:
+                            k, _, v = line.partition("=")
+                            kl = k.strip().lower()
+                            if kl in ("usuario", "password", "url") and kl not in seen:
+                                seen.add(kl)
+                                manual_lines.append(f"{kl} = {v.strip()}")
+                manual_lines.append("")
+            except OSError:
+                pass
+            agendae_section = manual_lines if len(manual_lines) > 2 else ["[agendae]"]
 
     # Agrupar por prefijo (parte antes del primer '_')
     grupos = {}
@@ -261,7 +321,7 @@ def fetch_tabla_json(session, base_url, page_url, idct):
     r = session.post(url, data=data,
                      headers={"Referer": page_url,
                               "X-Requested-With": "XMLHttpRequest"},
-                     timeout=30)
+                     timeout=_LOGIN_TIMEOUT)
     r.raise_for_status()
     resp_text = r.text.strip()
     if resp_text.startswith("ERROR"):
@@ -416,7 +476,7 @@ def run_scrape():
 
         try:
             # Visitar la página primero para fijar el Referer y el estado de sesión
-            rp = session.get(url, timeout=30)
+            rp = session.get(url, timeout=_LOGIN_TIMEOUT)
             rp.raise_for_status()
             if "noacceso" in (rp.url or ""):
                 print("   (sin acceso) se omite.")

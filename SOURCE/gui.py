@@ -21,14 +21,84 @@ from _save_dialog import SavePDFDialog
 from styles import *
 from update_check import UpdateCheckButton
 
-# Windows DPI awareness — prevents the UI from rendering tiny on scaled
-# displays (125%, 150%, etc.). No-op on Linux and older Windows.
-if sys.platform == "win32":
+# ---------------------------------------------------------------------------
+# DPI / scaling for high-DPI displays (125%, 150%, 200%, etc.)
+# ---------------------------------------------------------------------------
+
+def _compute_dpi_scale():
+    """Return the DPI scaling factor for the primary display.
+
+    96 DPI  (100%) -> 1.0
+    120 DPI (125%) -> 1.25
+    144 DPI (150%) -> 1.5
+    192 DPI (200%) -> 2.0
+    """
+    if sys.platform != "win32":
+        return 1.0
     try:
         import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # PROCESS_PER_MONITOR_DPI_AWARE
-    except (ImportError, AttributeError, OSError):
+        user32 = ctypes.windll.user32
+        hdc = user32.GetDC(0)
+        if hdc:
+            dpi = ctypes.windll.gdi32.GetDeviceCaps(hdc, 88)  # LOGPIXELSX
+            user32.ReleaseDC(0, hdc)
+            if dpi:
+                return dpi / 96.0
+    except (OSError, AttributeError, ImportError):
         pass
+    return 1.0
+
+
+_DPI_SCALE = _compute_dpi_scale()
+
+
+def _apply_dpi_awareness():
+    """Tell Windows the app is DPI-aware so it doesn't bitmap-scale us.
+
+    Tries, in order:
+      1. SetProcessDpiAwarenessContext (Win 10 1607+, per-monitor V2)
+      2. SetProcessDpiAwareness        (Win 8.1+, per-monitor)
+      3. SetProcessDPIAware            (Vista+, system-aware)
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)
+        return
+    except (OSError, AttributeError, ImportError):
+        pass
+    try:
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE
+    except (OSError, AttributeError, ImportError):
+        pass
+    try:
+        import ctypes
+        ctypes.windll.user32.SetProcessDPIAware()  # PROCESS_SYSTEM_DPI_AWARE
+    except (OSError, AttributeError, ImportError):
+        pass
+
+
+_apply_dpi_awareness()
+
+# Scale spacing constants for high-DPI displays. spacing.py values assume
+# 96 DPI (1x); multiplying by _DPI_SCALE makes gaps/buttons readable on
+# 125%/150%/200% displays.
+if _DPI_SCALE != 1.0:
+    SPACING_XS = max(1, int(SPACING_XS * _DPI_SCALE))
+    SPACING_S = max(2, int(SPACING_S * _DPI_SCALE))
+    SPACING_M = max(4, int(SPACING_M * _DPI_SCALE))
+    SPACING_L = max(6, int(SPACING_L * _DPI_SCALE))
+    if "SPACING_XL" in dir():
+        SPACING_XL = max(8, int(SPACING_XL * _DPI_SCALE))
+    if "SPACING_XXL" in dir():
+        SPACING_XXL = max(10, int(SPACING_XXL * _DPI_SCALE))
+    if "SPACING_XXXL" in dir():
+        SPACING_XXXL = max(12, int(SPACING_XXXL * _DPI_SCALE))
+    BTN_PADX = max(4, int(BTN_PADX * _DPI_SCALE))
+    BTN_PADY = max(2, int(BTN_PADY * _DPI_SCALE))
 
 
 def _draw_workflow_ribbon(parent, step):
@@ -256,6 +326,8 @@ class DataEditor(tk.Frame):
         self._on_cancel_cb  = on_cancel  or (lambda: None)
         self._on_resize     = on_resize
         self._entries = []   # list of dicts, one per row
+        self._active_row = None   # row dict that currently has focus
+        self._hovered_row = None  # row dict currently under the mouse
         self._persist_after_id = None
         self._total_lbl = None
         self._chrome_h = None
@@ -316,19 +388,21 @@ class DataEditor(tk.Frame):
         ce.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
         ce.bind("<Tab>",    self._tab_from_capital)
         ce.bind("<Return>", self._enter_from_capital)
+        # Arrow key navigation between rows.
+        fe.bind("<Up>",    lambda e: self._focus_row_entry(idx, -1, "fecha_entry"))
+        fe.bind("<Down>",  lambda e: self._focus_row_entry(idx, 1, "fecha_entry"))
+        ce.bind("<Up>",    lambda e: self._focus_row_entry(idx, -1, "cap_entry"))
+        ce.bind("<Down>",  lambda e: self._focus_row_entry(idx, 1, "cap_entry"))
 
-        btn_del  = tk.Button(frm, text="X", font=FONT_BOLD,
-                             bg=BTN_DANGER,  fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=8, pady=6, cursor="hand2", width=2)
-        btn_edit = tk.Button(frm, text="~", font=FONT_SMALL,
-                             bg=BTN_NEUTRAL, fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=8, pady=6, cursor="hand2", width=2)
-        btn_add  = tk.Button(frm, text="+", font=FONT_BOLD,
-                             bg=ACCENT,      fg=FG_LIGHT, relief="flat", bd=0,
-                             padx=8, pady=6, cursor="hand2", width=2)
-        btn_add.pack(side="right",  padx=(0, SPACING_XS), pady=SPACING_XS)
-        btn_edit.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
-        btn_del.pack(side="right",  padx=(0, SPACING_XS), pady=SPACING_XS)
+        btn_del = tk.Button(frm, text="X", font=FONT_NORMAL,
+                            bg=BTN_DANGER, fg=FG_LIGHT, relief="flat", bd=0,
+                            padx=8, pady=0, cursor="hand2")
+        btn_add = tk.Button(frm, text="+", font=FONT_NORMAL,
+                            bg=ACCENT, fg=FG_LIGHT, relief="flat", bd=0,
+                            padx=8, pady=0, cursor="hand2")
+        # Buttons hidden by default — shown on row hover or when the row is active.
+        btn_add.pack_forget()
+        btn_del.pack_forget()
 
         row = {
             "frame":       frm,
@@ -338,9 +412,18 @@ class DataEditor(tk.Frame):
             "fecha_entry": fe,
             "cap_entry":   ce,
             "btn_del":     btn_del,
-            "btn_edit":    btn_edit,
             "btn_add":     btn_add,
         }
+
+        # Bind hover on frame + all descendants so buttons show on row hover.
+        self._bind_row_hover(frm, row)
+        # Bind scroll on row frame + all descendants so wheel works anywhere.
+        self._bind_scroll_recursive(frm)
+        # Bind focus on entries so buttons show when the row is being edited.
+        fe.bind("<FocusIn>", lambda e: self._on_entry_focus_in(row))
+        fe.bind("<FocusOut>", lambda e: self._on_entry_focus_out(row))
+        ce.bind("<FocusIn>", lambda e: self._on_entry_focus_in(row))
+        ce.bind("<FocusOut>", lambda e: self._on_entry_focus_out(row))
 
         self._entries.insert(idx, row)
         self._wire_row(idx)
@@ -408,6 +491,9 @@ class DataEditor(tk.Frame):
         self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfig(
             self._cw, width=e.width))
         self._canvas.bind("<MouseWheel>", self._on_scroll)
+        # Make the mouse wheel scroll the canvas from anywhere inside the
+        # scrollable area (entries, rows, buttons), not just over the scrollbar.
+        self._bind_scroll_recursive(self._rf)
 
         self._total_lbl = tk.Label(self, text="Total: $0,00", font=FONT_BOLD,
                                    bg=BG, fg=ACCENT, anchor="e")
@@ -422,7 +508,22 @@ class DataEditor(tk.Frame):
         _styled_btn(bb, "Continuar →",     self._on_continue, ACCENT,      14).pack(side="left")
 
     def _row_bg(self, idx):
+        """Zebra stripe for a row at idx (used during creation, before the row
+        is in _entries, so we can't check active/hover state yet)."""
         return BG_TABLE if idx % 2 == 0 else ROW_ALT
+
+    def _get_row_bg(self, row):
+        """Return the background color for a row, honoring active/hover state."""
+        if row is self._active_row or row is self._hovered_row:
+            return ROW_ACTIVE
+        idx = self._entries.index(row)
+        return BG_TABLE if idx % 2 == 0 else ROW_ALT
+
+    def _refresh_row_bg(self, row):
+        """Update the background of a single row's frame and number label."""
+        bg = self._get_row_bg(row)
+        row["frame"].config(bg=bg)
+        row["num_lbl"].config(bg=bg)
 
     def _wire_row(self, idx):
         """Attach button commands for the row at idx."""
@@ -441,17 +542,60 @@ class DataEditor(tk.Frame):
             self.after(60, self._auto_resize)
             self._update_total()
 
-        def edit_cmd(r=row):
-            r["fecha_entry"].focus_set()
-            r["fecha_entry"].icursor("end")
-
         def add_cmd(r=row):
             i = self._entries.index(r)
             self._add_row(insert_after=i)
 
         row["btn_del"].config(command=del_cmd)
-        row["btn_edit"].config(command=edit_cmd)
         row["btn_add"].config(command=add_cmd)
+
+    def _show_row_buttons(self, row):
+        """Show the + / X buttons for a row (restores original pack order)."""
+        row["btn_add"].pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+        row["btn_del"].pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+
+    def _hide_row_buttons(self, row):
+        """Hide the + / X buttons for a row."""
+        row["btn_add"].pack_forget()
+        row["btn_del"].pack_forget()
+
+    def _hide_row_buttons_if_not_active(self, row):
+        """Hide buttons unless this row is the active (focused) row."""
+        if self._active_row is not row:
+            self._hide_row_buttons(row)
+
+    def _bind_row_hover(self, widget, row):
+        """Bind enter/leave on widget and all descendants for row button visibility."""
+        widget.bind("<Enter>", lambda e: self._on_row_enter(row))
+        widget.bind("<Leave>", lambda e: self._on_row_leave(row))
+        for child in widget.winfo_children():
+            self._bind_row_hover(child, row)
+
+    def _on_row_enter(self, row):
+        """Mouse entered a row — highlight it and show buttons."""
+        self._hovered_row = row
+        self._refresh_row_bg(row)
+        self._show_row_buttons(row)
+
+    def _on_row_leave(self, row):
+        """Mouse left a row — un-highlight and hide buttons unless active."""
+        if self._hovered_row is row:
+            self._hovered_row = None
+        self._refresh_row_bg(row)
+        self._hide_row_buttons_if_not_active(row)
+
+    def _on_entry_focus_in(self, row):
+        """Entry gained focus — mark row active and show buttons."""
+        self._active_row = row
+        self._refresh_row_bg(row)
+        self._show_row_buttons(row)
+
+    def _on_entry_focus_out(self, row):
+        """Entry lost focus — clear active state and hide buttons unless hovering."""
+        if self._active_row is row:
+            self._active_row = None
+        self._refresh_row_bg(row)
+        self._hide_row_buttons_if_not_active(row)
 
     def _renumber(self):
         for i, row in enumerate(self._entries):
@@ -459,7 +603,7 @@ class DataEditor(tk.Frame):
 
     def _recolor(self):
         for i, row in enumerate(self._entries):
-            bg = self._row_bg(i)
+            bg = self._get_row_bg(row)
             row["frame"].config(bg=bg)
             row["num_lbl"].config(bg=bg)
 
@@ -534,6 +678,15 @@ class DataEditor(tk.Frame):
                 self._add_row(insert_after=i)
                 self.after(80, lambda i=i: self._entries[i + 1]["fecha_entry"].focus_set())
                 return "break"
+
+    def _focus_row_entry(self, idx, offset, entry_key):
+        """Move focus to entry_key (fecha_entry/cap_entry) of row idx+offset."""
+        target = idx + offset
+        if 0 <= target < len(self._entries):
+            entry = self._entries[target][entry_key]
+            entry.focus_set()
+            entry.icursor("end")
+        return "break"
 
     def _clear_all(self):
         if not messagebox.askyesno("Limpiar tabla",
@@ -707,7 +860,7 @@ class TablaOptions(tk.Frame):
 
         def handle_pdf_data(data):
             admin, edif, unid = data
-            filename = f"{admin} {edif} {unid}".strip().replace("  ", " ")
+            filename = f"{admin} - {edif} - {unid}".strip().replace("  ", " ")
             if not filename:
                 filename = "Reporte"
             filename = f"{filename} (tabla)"
@@ -816,7 +969,7 @@ class PercentOptions(tk.Frame):
 
         def handle_pdf_data(data):
             admin, edif, unid = data
-            filename = f"{admin} {edif} {unid}".strip().replace("  ", " ")
+            filename = f"{admin} - {edif} - {unid}".strip().replace("  ", " ")
             if not filename:
                 filename = "Reporte"
             filename = f"{filename} (porcentaje)"
@@ -862,6 +1015,7 @@ class ScraperConfig(tk.Frame):
         self._on_done_cb = on_done or (lambda: None)
         self._on_resize = on_resize
         self._entries = []   # list of dicts, one per row
+        self._active_row = None   # row dict that currently has focus
         self._persist_after_id = None
         self._ret_var = None
         self._chrome_h = None
@@ -954,6 +1108,9 @@ class ScraperConfig(tk.Frame):
         self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfig(
             self._cw, width=e.width))
         self._canvas.bind("<MouseWheel>", self._on_scroll)
+        # Make the mouse wheel scroll the canvas from anywhere inside the
+        # scrollable area (entries, rows, buttons), not just over the scrollbar.
+        self._bind_scroll_recursive(self._rf)
 
         # Retención (debajo de las tablas)
         rf = tk.Frame(self, bg=BG)
@@ -975,7 +1132,21 @@ class ScraperConfig(tk.Frame):
     # Row management
     # ------------------------------------------------------------------
     def _row_bg(self, idx):
+        """Zebra stripe for a row at idx (used during creation, before the row
+        is in _entries, so we can't check active/hover state yet)."""
         return BG_TABLE if idx % 2 == 0 else ROW_ALT
+
+    def _get_row_bg(self, row):
+        """Return the background color for a row, honoring active/hover state."""
+        if row is self._active_row or row is self._hovered_row:
+            return ROW_ACTIVE
+        idx = self._entries.index(row)
+        return BG_TABLE if idx % 2 == 0 else ROW_ALT
+
+    def _refresh_row_bg(self, row):
+        """Update the background of a single row's frame."""
+        bg = self._get_row_bg(row)
+        row["frame"].config(bg=bg)
 
     def _add_row(self, name_val="", url_val="", insert_after=None):
         """Append a new row, or insert it immediately after insert_after index."""
@@ -1005,14 +1176,15 @@ class ScraperConfig(tk.Frame):
                       width=44, relief="solid", bd=1)
         ue.pack(side="left", padx=SPACING_XS, pady=SPACING_XS)
 
-        btn_del = tk.Button(frm, text="-", font=FONT_BOLD,
+        btn_del = tk.Button(frm, text="-", font=FONT_NORMAL,
                             bg=BTN_DANGER, fg=FG_LIGHT, relief="flat", bd=0,
-                            padx=5, pady=2, cursor="hand2", width=2)
-        btn_add = tk.Button(frm, text="+", font=FONT_BOLD,
+                            padx=5, pady=0, cursor="hand2")
+        btn_add = tk.Button(frm, text="+", font=FONT_NORMAL,
                             bg=ACCENT, fg=FG_LIGHT, relief="flat", bd=0,
-                            padx=5, pady=2, cursor="hand2", width=2)
-        btn_add.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
-        btn_del.pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+                            padx=5, pady=0, cursor="hand2")
+        # Buttons hidden by default — shown on row hover or when the row is active.
+        btn_add.pack_forget()
+        btn_del.pack_forget()
 
         row = {
             "frame": frm,
@@ -1023,6 +1195,16 @@ class ScraperConfig(tk.Frame):
             "btn_del": btn_del,
             "btn_add": btn_add,
         }
+
+        # Bind hover on frame + all descendants so buttons show on row hover.
+        self._bind_row_hover(frm, row)
+        # Bind scroll on row frame + all descendants so wheel works anywhere.
+        self._bind_scroll_recursive(frm)
+        # Bind focus on entries so buttons show when the row is being edited.
+        ne.bind("<FocusIn>", lambda e: self._on_entry_focus_in(row))
+        ne.bind("<FocusOut>", lambda e: self._on_entry_focus_out(row))
+        ue.bind("<FocusIn>", lambda e: self._on_entry_focus_in(row))
+        ue.bind("<FocusOut>", lambda e: self._on_entry_focus_out(row))
 
         self._entries.insert(idx, row)
         self._wire_row(idx)
@@ -1052,12 +1234,60 @@ class ScraperConfig(tk.Frame):
         row["btn_del"].config(command=del_cmd)
         row["btn_add"].config(command=add_cmd)
 
+    def _show_row_buttons(self, row):
+        """Show the + / - buttons for a row (restores original pack order)."""
+        row["btn_add"].pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+        row["btn_del"].pack(side="right", padx=(0, SPACING_XS), pady=SPACING_XS)
+
+    def _hide_row_buttons(self, row):
+        """Hide the + / - buttons for a row."""
+        row["btn_add"].pack_forget()
+        row["btn_del"].pack_forget()
+
+    def _hide_row_buttons_if_not_active(self, row):
+        """Hide buttons unless this row is the active (focused) row."""
+        if self._active_row is not row:
+            self._hide_row_buttons(row)
+
+    def _bind_row_hover(self, widget, row):
+        """Bind enter/leave on widget and all descendants for row button visibility."""
+        widget.bind("<Enter>", lambda e: self._on_row_enter(row))
+        widget.bind("<Leave>", lambda e: self._on_row_leave(row))
+        for child in widget.winfo_children():
+            self._bind_row_hover(child, row)
+
+    def _on_row_enter(self, row):
+        """Mouse entered a row — highlight it and show buttons."""
+        self._hovered_row = row
+        self._refresh_row_bg(row)
+        self._show_row_buttons(row)
+
+    def _on_row_leave(self, row):
+        """Mouse left a row — un-highlight and hide buttons unless active."""
+        if self._hovered_row is row:
+            self._hovered_row = None
+        self._refresh_row_bg(row)
+        self._hide_row_buttons_if_not_active(row)
+
+    def _on_entry_focus_in(self, row):
+        """Entry gained focus — mark row active and show buttons."""
+        self._active_row = row
+        self._refresh_row_bg(row)
+        self._show_row_buttons(row)
+
+    def _on_entry_focus_out(self, row):
+        """Entry lost focus — clear active state and hide buttons unless hovering."""
+        if self._active_row is row:
+            self._active_row = None
+        self._refresh_row_bg(row)
+        self._hide_row_buttons_if_not_active(row)
+
     def _renumber(self):
         pass  # row numbers not needed for scraper config
 
     def _recolor(self):
         for i, row in enumerate(self._entries):
-            bg = self._row_bg(i)
+            bg = self._get_row_bg(row)
             row["frame"].config(bg=bg)
 
     # ------------------------------------------------------------------
@@ -1177,6 +1407,9 @@ class MainWindow(tk.Tk):
 
     def __init__(self):
         super().__init__()
+        # Apply DPI scaling to fonts and widget dimensions before any UI is built.
+        if _DPI_SCALE != 1.0:
+            self.tk.call("tk", "scaling", _DPI_SCALE)
         self.title("FOX")
         self.configure(bg=BG)
         self._rows = None

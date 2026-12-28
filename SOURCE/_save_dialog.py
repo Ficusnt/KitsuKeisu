@@ -29,12 +29,21 @@ class SavePDFDialog(tk.Frame):
         if suggested_name:
             # Ensure we only use the filename, not the full path
             filename = os.path.basename(suggested_name)
-            # Strip .pdf and split by space
+            # Strip .pdf and any (tabla) / (porcentaje) suffix so they
+            # don't get duplicated when regenerating.
             base = filename.replace(".pdf", "")
-            parts = base.split(" ", 2)
-            if len(parts) >= 1: admin = parts[0]
-            if len(parts) >= 2: edif = parts[1]
-            if len(parts) >= 3: unid = parts[2]
+            for suffix in (" (tabla)", " (porcentaje)"):
+                if base.endswith(suffix):
+                    base = base[: -len(suffix)]
+                    break
+            # Split on the " - " separator used in generated filenames.
+            parts = base.split(" - ", 2)
+            if len(parts) >= 1:
+                admin = parts[0]
+            if len(parts) >= 2:
+                edif = parts[1]
+            if len(parts) >= 3:
+                unid = parts[2]
 
         container = tk.Frame(self, bg=BG, padx=SPACING_L, pady=SPACING_L)
         container.pack(fill="both", expand=True)

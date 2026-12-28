@@ -109,6 +109,7 @@ BTN_NEUTRAL  = MUTED            # secondary buttons (dark enough on white bg)
 FG_LIGHT     = ON_PRIMARY       # text on colored buttons
 FG_DARK      = ON_BACKGROUND    # body text
 ROW_ALT      = SURFACE_CONTAINER_LOW   # zebra striping
+ROW_ACTIVE   = SURFACE_CONTAINER_HIGH  # highlighted row (active or hovered)
 BORDER       = OUTLINE          # entry borders
 ERROR_BG     = ERROR_CONTAINER  # invalid field background
 ERROR_FG     = ON_ERROR         # error text
