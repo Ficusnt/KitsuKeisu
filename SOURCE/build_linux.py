@@ -122,7 +122,9 @@ def _build_appimage(built_exe):
         os.remove(appimage_path)
 
     print("  corriendo appimagetool...")
-    ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=ROOT, check=False)
+    env = os.environ.copy()
+    env["APPDIR"] = appdir
+    ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=ROOT, env=env, check=False)
     if ret.returncode != 0:
         print("ERROR: falló appimagetool.")
         sys.exit(ret.returncode)
@@ -268,7 +270,9 @@ def _build_appimage_i386():
     os.chmod(apprun, 0o755)
 
     print("  corriendo appimagetool (i386)...")
-    ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=ROOT, check=False)
+    env = os.environ.copy()
+    env["APPDIR"] = appdir
+    ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=ROOT, env=env, check=False)
     if ret.returncode != 0:
         print("ERROR: falló appimagetool (i386).")
         sys.exit(ret.returncode)
