@@ -220,9 +220,15 @@ def _build_appimage_i386():
     os.chmod(dst_exe, 0o755)
 
     desktop_src = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.desktop.txt")
-    desktop_dst = os.path.join(desktop_dir, f"KitsuKeisuu-Tux-i386-{VERSION}.desktop")
+    desktop_dst = os.path.join(desktop_dir, "KitsuKeisuu.desktop")
     if os.path.isfile(desktop_src):
-        shutil.copy2(desktop_src, desktop_dst)
+        # Copiar el .desktop y fijar Exec al nombre real del ejecutable
+        # (appimagetool exige que Exec coincida con el ejecutable en usr/bin)
+        with open(desktop_src, encoding="utf-8") as f:
+            desktop_content = f.read()
+        desktop_content = desktop_content.replace("Exec=AppRun", f"Exec=KitsuKeisuu-Tux-i386-{VERSION}")
+        with open(desktop_dst, "w", encoding="utf-8") as f:
+            f.write(desktop_content)
     else:
         # Crear un .desktop mínimo si no existe
         with open(desktop_dst, "w", encoding="utf-8") as f:
