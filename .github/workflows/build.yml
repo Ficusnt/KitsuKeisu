@@ -137,11 +137,8 @@ jobs:
           git config user.email "github-actions@github.com"
           if ! git rev-parse "$TAG" >/dev/null 2>&1; then
             git tag "$TAG"
-            git push origin "$TAG"
-            echo "Created and pushed tag $TAG."
-          else
-            echo "Tag $TAG already exists."
           fi
+          git push origin "$TAG" 2>/dev/null || echo "Tag $TAG already exists on remote."
 
       # ---- Download Windows executable ----
       - name: Download Windows executable
