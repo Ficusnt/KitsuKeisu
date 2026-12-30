@@ -4,18 +4,9 @@
 #
 # Usage:
 #   docker buildx build --platform linux/i386 -t kitsukeisuu-i386 -f INSTALL/Dockerfile.i386 .
-FROM --platform=linux/i386 debian:bookworm
+FROM --platform=linux/i386 python:3.11-slim
 
-ENV DEBIAN_FRONTEND=noninteractive
-
-RUN apt-get update && apt-get install -y \
-    python3.11 \
-    python3-pip \
-    && rm -rf /var/lib/apt/lists/* || \
-    (sleep 10 && apt-get update && apt-get install -y \
-    python3.11 \
-    python3-pip \
-    && rm -rf /var/lib/apt/lists/*)
+WORKDIR /app
 
 RUN pip3 install --no-cache-dir \
     pyinstaller \
