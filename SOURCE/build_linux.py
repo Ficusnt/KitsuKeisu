@@ -11,6 +11,7 @@ Uso:
 """
 
 import argparse
+import glob
 import os
 import shutil
 import subprocess
@@ -129,9 +130,9 @@ def _build_appimage(built_exe):
     env = os.environ.copy()
     env["APPDIR"] = appdir
     # appimagetool (2023 build) looks for *.desktop directly in $APPDIR,
-    # not in usr/share/applications/. Copy it there too.
-    desktop_dst_root = os.path.join(appdir, "KitsuKeisuu.desktop")
-    shutil.copy2(desktop_dst, desktop_dst_root)
+    # not in usr/share/applications/. Copy any *.desktop file there too.
+    for desktop_file in glob.glob(os.path.join(desktop_dir, "*.desktop")):
+        shutil.copy2(desktop_file, os.path.join(appdir, os.path.basename(desktop_file)))
     ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=appdir, env=env, check=False)
     if ret.returncode != 0:
         print("ERROR: falló appimagetool.")
@@ -284,8 +285,10 @@ def _build_appimage_i386():
     print("  corriendo appimagetool (i386)...")
     env = os.environ.copy()
     env["APPDIR"] = appdir
-    desktop_dst_root = os.path.join(appdir, "KitsuKeisuu.desktop")
-    shutil.copy2(desktop_dst, desktop_dst_root)
+    # appimagetool (2023 build) looks for *.desktop directly in $APPDIR,
+    # not in usr/share/applications/. Copy any *.desktop file there too.
+    for desktop_file in glob.glob(os.path.join(desktop_dir, "*.desktop")):
+        shutil.copy2(desktop_file, os.path.join(appdir, os.path.basename(desktop_file)))
     ret = subprocess.run([appimagetool, appdir, appimage_path], cwd=appdir, env=env, check=False)
     if ret.returncode != 0:
         print("ERROR: falló appimagetool (i386).")

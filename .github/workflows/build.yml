@@ -168,9 +168,9 @@ jobs:
       - name: Stage release assets
         run: |
           mkdir -p release-assets
-          cp dist-win/KitsuKeisuuWin-*.exe release-assets/KitsuKeisuu-Win-${{ steps.version.outputs.version }}.exe 2>/dev/null || true
-          cp dist-linux-native/KitsuKeisuu-Tux-* release-assets/ 2>/dev/null || true
-          cp dist-linux-i386/KitsuKeisuu-Tux-* release-assets/ 2>/dev/null || true
+          cp dist-win/Kitsu*.exe release-assets/ 2>/dev/null || true
+          cp dist-linux-native/Kitsu*.AppImage release-assets/ 2>/dev/null || true
+          cp dist-linux-i386/Kitsu*.AppImage release-assets/ 2>/dev/null || true
 
       # ---- Check if release already exists for this tag ----
       - name: Check if release already exists
