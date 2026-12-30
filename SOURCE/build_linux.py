@@ -101,6 +101,10 @@ def _build_appimage(built_exe):
         except OSError as exc:
             print(f"  (aviso) no se pudo copiar el icono: {exc}")
             shutil.copy2(icon_src, icon_dst)
+    # appimagetool (2023 build) looks for the icon directly in AppDir root.
+    icon_root_dst = os.path.join(appdir, "fox.png")
+    if os.path.isfile(icon_dst):
+        shutil.copy2(icon_dst, icon_root_dst)
 
     apprun = os.path.join(appdir, "AppRun")
     with open(apprun, "w", encoding="utf-8") as f:
@@ -262,6 +266,10 @@ def _build_appimage_i386():
         except OSError as exc:
             print(f"  (aviso) no se pudo copiar el icono: {exc}")
             shutil.copy2(icon_src, icon_dst)
+    # appimagetool (2023 build) looks for the icon directly in AppDir root.
+    icon_root_dst = os.path.join(appdir, "fox.png")
+    if os.path.isfile(icon_dst):
+        shutil.copy2(icon_dst, icon_root_dst)
 
     apprun = os.path.join(appdir, "AppRun")
     with open(apprun, "w", encoding="utf-8") as f:
