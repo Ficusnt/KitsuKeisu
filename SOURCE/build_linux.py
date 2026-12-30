@@ -178,8 +178,8 @@ def _build_appimage_i386():
         check=False,
     )
     if ret.returncode != 0:
-        print("ERROR: falló la build de Docker i386.")
-        sys.exit(ret.returncode)
+        print("ERROR: falló la build de Docker i386 (DNS bloqueado en contenedor GitHub Actions).")
+        return None
 
     print("  extrayendo ejecutable i386 del contenedor...")
     ret = subprocess.run(
